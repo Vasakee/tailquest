@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TailQuest — Daily Solana Long-Tail Market Game & Wallet Companion
 
-## Getting Started
+**TailQuest** is a 60-second daily market intelligence game powered by **CoinGecko API** and **Solana**, with a plain-English **Token X-Ray**, **Wallet IQ Companion**, **Global Leaderboard**, **1v1 Friend Duels**, **XP Rewards Shop**, **1-click Jupiter swaps**, **Anchor Rust on-chain score PDAs**, and **playable Solana Blinks**.
 
-First, run the development server:
+Built for **Long Tail: A CoinGecko API Hackathon on Solana (Consumer Apps Track)**.
+
+## Features
+1. **Animated Welcome & Guided Navigation:** Zero-jargon onboarding with optional player tag and 3 clickable steps.
+2. **Play (Solo Daily, Unlimited Practice & 1v1 Friend Duels):**
+   - **3 Difficulty Levels:** **Beginner** (hints on, 3 choices, no timer), **Intermediate** (optional hints), and **Advanced** (20-second timer, tighter matchups, 4-coin basket).
+   - **Shuffled 5-Round Challenge:** *Spot the Survivor (Rug or Real)*, *Long-Tail Showdown (RWAs vs. Solana)*, *Sector Sprint*, *Chart Detective*, and *Beat SOL Basket* — with 1-line Beginner Takeaways after every round.
+   - **XP Rewards Shop:** Spend earned XP on **50/50 Lifelines** (usable live in-game), **Streak Freeze Shields**, and **Leaderboard Flair Badges**.
+3. **Global Leaderboard & 1-Click Challenges:** Browse ranked players, filter by difficulty, and click **Challenge** on any player to play a 1v1 Duel against their exact 5-question seed & score.
+4. **Plain-English Token X-Ray + 1-Click Safe Swap:** Paste any Solana token address (or pick presets) for a **Safe / Caution / High Risk** verdict across 4 simple cards + raw CoinGecko data toggle + safety-gated Jupiter swap.
+5. **Wallet IQ Companion:** Connect Phantom/Solflare — or click **Try Sample Wallet** — to grade your holdings' liquidity safety (`A+` to `D`).
+
+## How CoinGecko API Is Used
+All CoinGecko requests run server-side through Next.js Route Handlers with TTL caching and `x-cg-pro-api-key`:
+- `/onchain/networks/solana/trending_pools` & `/new_pools` — Live Solana pool pairs & survival clues.
+- `/onchain/networks/solana/tokens/{address}/info` & `/pools` — Security flags, top-10 holder concentration, liquidity, pool age, and 24h buys/sells.
+- `/onchain/networks/solana/pools/{pool}/ohlcv/day` — Historical pool price trends.
+- `/onchain/simple/networks/solana/token_price/{addresses}` — Batch pricing for Wallet IQ grading.
+- `/coins/markets` & `/coins/categories` — 7-day RWA/Solana comparisons, sparklines, and sector rotation.
+
+*Market & onchain data by CoinGecko API.*
+
+## How Solana Is Used
+- **Anchor Rust Program (`anchor/programs/tailquest_scores/src/lib.rs`):** Program ID `9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V` — stores verifiable on-chain `PlayerProfile` PDAs (`best_score`, `total_points`, `games_played`, and Solana `Clock`-verified daily `streak`) and feeds directly into the Global Leaderboard.
+- **Solana Wallet Adapter** (Phantom & Solflare) + `@solana/web3.js` RPC balance scanning.
+- **Jupiter Swap API** for 1-click safety-gated swaps (`SOL → Token`).
+- **Solana Actions / Blinks** (`/actions.json` + `/api/actions/play`) for playable daily challenges on X and `dial.to`.
+
+## Local Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/Vasakee/tailquest.git
+cd tailquest
+pnpm install
+cp .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Add your CoinGecko Analyst API key to `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```env
+COINGECKO_API_KEY=your_key_here
+NEXT_PUBLIC_SOLANA_RPC_URL=https://api.mainnet-beta.solana.com
+NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL=https://api.devnet.solana.com
+NEXT_PUBLIC_TAILQUEST_PROGRAM_ID=9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Run the dev server:
 
-## Learn More
+```bash
+pnpm dev
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Build & Deploy the Anchor Rust Program (Optional)
+```bash
+cd anchor
+anchor build
+anchor deploy --provider.cluster devnet
+```

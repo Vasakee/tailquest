@@ -1,8 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4faf6;
+  --foreground: #12261c;
+  --cg-green: #4bcc00;
+  --cg-forest: #19412d;
+  --sol-mint: #14f195;
 }
 
 @theme inline {
@@ -12,15 +15,189 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+body {
+  background-color: #f4faf6;
+  background-image: radial-gradient(#cde8d4 1.2px, transparent 1.2px);
+  background-size: 22px 22px;
+  color: var(--foreground);
+}
+
+/* Mint x CoinGecko gradient bar */
+.tq-sol-gradient {
+  background: linear-gradient(90deg, #19412d 0%, #14f195 55%, #4bcc00 100%);
+}
+
+/* Tactile 3D pressable game card */
+.tq-card {
+  border-radius: 1.5rem;
+  border: 2px solid #d7e7dc;
+  border-bottom-width: 5px;
+  background-color: #ffffff;
+}
+
+/* CoinGecko Green 3D button */
+.tq-btn-green {
+  border: 2px solid #2f8500;
+  border-bottom-width: 4px;
+  background-color: #4bcc00;
+  color: #0e281a;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, background-color 0.15s ease;
+}
+
+.tq-btn-green:hover:not(:disabled) {
+  background-color: #43b800;
+}
+
+.tq-btn-green:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+/* Secondary Forest + Mint 3D button (for 1v1 Duel) */
+.tq-btn-indigo {
+  border: 2px solid #0d261a;
+  border-bottom-width: 4px;
+  background-color: #19412d;
+  color: #14f195;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, background-color 0.15s ease;
+}
+
+.tq-btn-indigo:hover:not(:disabled) {
+  background-color: #133323;
+}
+
+.tq-btn-indigo:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+/* CoinGecko Forest Dark 3D button */
+.tq-btn-dark {
+  border: 2px solid #0d261a;
+  border-bottom-width: 4px;
+  background-color: #19412d;
+  color: #ffffff;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, background-color 0.15s ease;
+}
+
+.tq-btn-dark:hover:not(:disabled) {
+  background-color: #133323;
+}
+
+.tq-btn-dark:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+@keyframes tq-pop {
+  0% {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.tq-pop {
+  animation: tq-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tq-confetti-fall {
+  0% {
+    transform: translateY(-10px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(290px) rotate(520deg);
+    opacity: 0;
+  }
+}
+
+.tq-confetti {
+  animation-name: tq-confetti-fall;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  animation-fill-mode: forwards;
+}
+
+/* Welcome motion graphics keyframes */
+@keyframes tq-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.tq-float {
+  animation: tq-float 3.2s ease-in-out infinite;
+}
+
+.tq-float-slow {
+  animation: tq-float 4.2s ease-in-out 0.6s infinite;
+}
+
+@keyframes tq-draw-line {
+  0% {
+    stroke-dashoffset: 320;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tq-draw-line {
+  stroke-dasharray: 320;
+  animation: tq-draw-line 2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tq-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tq-fade-up {
+  animation: tq-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Deep Forest Wallet Adapter button (covers both connect & connected trigger states) */
+.tq-wallet-btn .wallet-adapter-button,
+.tq-wallet-btn .wallet-adapter-button-trigger {
+  height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 12px !important;
+  border: 2px solid #0d261a !important;
+  border-bottom-width: 4px !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  background-color: #19412d !important;
+  color: #ffffff !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+.tq-wallet-btn .wallet-adapter-button:hover,
+.tq-wallet-btn .wallet-adapter-button-trigger:hover {
+  background-color: #133323 !important;
+}
+
+@media (max-width: 639px) {
+  .tq-wallet-btn .wallet-adapter-button,
+  .tq-wallet-btn .wallet-adapter-button-trigger {
+    height: 32px !important;
+    padding: 0 9px !important;
+    font-size: 11px !important;
+  }
 }
