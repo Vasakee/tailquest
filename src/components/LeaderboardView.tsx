@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  ArrowRight,
   Flame,
+  Gamepad2,
   RefreshCw,
   ShieldCheck,
   Swords,
@@ -14,9 +16,13 @@ import { getRankFromXp } from "@/lib/game-fx";
 
 interface LeaderboardViewProps {
   onChallengePlayer: (entry: LeaderboardEntry) => void;
+  onStartPlay: () => void;
 }
 
-export function LeaderboardView({ onChallengePlayer }: LeaderboardViewProps) {
+export function LeaderboardView({
+  onChallengePlayer,
+  onStartPlay,
+}: LeaderboardViewProps) {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [filter, setFilter] = useState<"all" | Difficulty>("all");
   const [loading, setLoading] = useState(true);
@@ -171,9 +177,28 @@ export function LeaderboardView({ onChallengePlayer }: LeaderboardViewProps) {
             <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
           </div>
         ) : entries.length === 0 ? (
-          <p className="py-8 text-center text-sm text-slate-500">
-            No players in this difficulty yet — finish a run to claim #1!
-          </p>
+          <div className="py-10 text-center">
+            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border-2 border-[#D7E7DC] bg-[#F4FAF6] text-[#2F8500]">
+              <Trophy className="size-7" />
+            </div>
+            <h3 className="mt-3 text-base font-black text-[#19412D]">
+              Be the first player on the live leaderboard!
+            </h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-600">
+              Only real players and Solana-verified on-chain scores appear here.
+              Play a 60-second run and post your score to claim{" "}
+              <strong>#1</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={onStartPlay}
+              className="tq-btn-green mt-4 inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-extrabold"
+            >
+              <Gamepad2 className="size-4" />
+              Play Now &amp; Claim #1
+              <ArrowRight className="size-3.5" />
+            </button>
+          </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {entries.map((player, index) => {

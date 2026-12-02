@@ -347,7 +347,10 @@ export function TailQuestApp() {
           />
         )}
         {activeTab === "ranks" && (
-          <LeaderboardView onChallengePlayer={handleChallengePlayer} />
+          <LeaderboardView
+            onChallengePlayer={handleChallengePlayer}
+            onStartPlay={() => setActiveTab("play")}
+          />
         )}
         {activeTab === "xray" && <XRayView initialMint={xrayMint} />}
         {activeTab === "wallet" && (

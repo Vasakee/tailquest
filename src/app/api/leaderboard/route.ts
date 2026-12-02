@@ -17,102 +17,24 @@ export interface LeaderboardEntry {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-// In-memory store (seeded with initial Season 1 challengers so users can
-// immediately browse rankings and challenge any player to a 1v1 Duel)
+// Stores real player submissions for this server instance, merged with
+// live on-chain Solana Devnet PlayerProfile PDAs. Zero fake/seeded entries.
 const globalStore = globalThis as unknown as {
-  __tqLeaderboard?: LeaderboardEntry[];
+  __tqLeaderboardReal?: LeaderboardEntry[];
 };
 
-function getInitialEntries(): LeaderboardEntry[] {
-  const d = today();
-  return [
-    {
-      id: "lb-1",
-      name: "SolGecko.sol",
-      wallet: "7xKX...9pQz",
-      score: 940,
-      totalPoints: 4820,
-      streak: 12,
-      difficulty: "advanced",
-      seed: `${d}-advanced`,
-      verifiedOnChain: true,
-      updatedAt: new Date(Date.now() - 1000 * 60 * 14).toISOString(),
-    },
-    {
-      id: "lb-2",
-      name: "TundeBuilds",
-      wallet: "4mNp...2kLw",
-      score: 880,
-      totalPoints: 3910,
-      streak: 9,
-      difficulty: "intermediate",
-      seed: `${d}-intermediate`,
-      verifiedOnChain: true,
-      updatedAt: new Date(Date.now() - 1000 * 60 * 32).toISOString(),
-    },
-    {
-      id: "lb-3",
-      name: "LunaTrader",
-      wallet: "9qVb...5rTx",
-      score: 840,
-      totalPoints: 3450,
-      streak: 7,
-      difficulty: "beginner",
-      seed: `${d}-beginner`,
-      verifiedOnChain: true,
-      updatedAt: new Date(Date.now() - 1000 * 60 * 55).toISOString(),
-    },
-    {
-      id: "lb-4",
-      name: "JupScout",
-      wallet: "2cDf...8wYa",
-      score: 780,
-      totalPoints: 2640,
-      streak: 5,
-      difficulty: "intermediate",
-      seed: `${d}-intermediate`,
-      verifiedOnChain: false,
-      updatedAt: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
-    },
-    {
-      id: "lb-5",
-      name: "MintRunner",
-      wallet: null,
-      score: 720,
-      totalPoints: 1890,
-      streak: 4,
-      difficulty: "beginner",
-      seed: `${d}-beginner`,
-      verifiedOnChain: false,
-      updatedAt: new Date(Date.now() - 1000 * 60 * 140).toISOString(),
-    },
-    {
-      id: "lb-6",
-      name: "BonkWatcher",
-      wallet: "6hJk...1vBn",
-      score: 640,
-      totalPoints: 1420,
-      streak: 3,
-      difficulty: "beginner",
-      seed: `${d}-beginner`,
-      verifiedOnChain: true,
-      updatedAt: new Date(Date.now() - 1000 * 60 * 210).toISOString(),
-    },
-  ];
-}
-
 function getEntries(): LeaderboardEntry[] {
-  if (!globalStore.__tqLeaderboard) {
-    globalStore.__tqLeaderboard = getInitialEntries();
+  if (!globalStore.__tqLeaderboardReal) {
+    globalStore.__tqLeaderboardReal = [];
   }
-  return globalStore.__tqLeaderboard;
+  return globalStore.__tqLeaderboardReal;
 }
 
 export async function GET(req: NextRequest) {
   const diff = req.nextUrl.searchParams.get("difficulty");
   const d = today();
 
-  // Merge live on-chain Anchor PlayerProfile PDAs from Solana Devnet
+  // Fetch 100% real on-chain Anchor PlayerProfile PDAs from Solana Devnet
   const onChainProfiles = await fetchOnChainProfiles();
   const onChainEntries: LeaderboardEntry[] = onChainProfiles.map((p) => ({
     id: `pda-${p.pda}`,
@@ -147,7 +69,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const rawName = String(body?.name ?? "").trim().slice(0, 20);
+    const rawName = String(body?.name ?? "").trim().slice(0, 24);
     const name = rawName || "AnonGecko";
     const score = Math.max(0, Math.min(1000, Math.round(Number(body?.score ?? 0))));
     const difficulty: Difficulty =
