@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   Flame,
@@ -8,7 +8,6 @@ import {
   Gift,
   Home,
   Search,
-  Star,
   Trophy,
   Volume2,
   VolumeX,
@@ -22,6 +21,12 @@ import { LeaderboardView } from "./LeaderboardView";
 import { XRayView } from "./XRayView";
 import { WalletView } from "./WalletView";
 import { RewardsModal, type RewardsInventory } from "./RewardsModal";
+import {
+  NotificationBell,
+  ToastBanner,
+  type AppNotification,
+  type NotificationKind,
+} from "./NotificationCenter";
 
 const WalletMultiButton = dynamic(
   async () =>
@@ -47,6 +52,86 @@ export function TailQuestApp() {
     equippedBadge: null,
   });
   const [muted, setMuted] = useState<boolean>(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notifOpen, setNotifOpen] = useState<boolean>(false);
+  const [activeToast, setActiveToast] = useState<AppNotification | null>(null);
+  const seenLeaderboardIdsRef = useRef<Set<string> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const pushNotification = useCallback(
+    (
+      kind: NotificationKind,
+      title: string,
+      body: string,
+      actionLabel?: string,
+      onAction?: () => void
+    ) => {
+      const item: AppNotification = {
+        id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        kind,
+        title,
+        body,
+        createdAt: new Date().toISOString(),
+        read: false,
+        actionLabel,
+        onAction,
+      };
+      setNotifications((prev) => [item, ...prev].slice(0, 20));
+      setActiveToast(item);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setActiveToast(null), 4500);
+    },
+    []
+  );
+
+  // Real-time leaderboard polling (every 25s) for real new players & challengers
+  useEffect(() => {
+    let cancelled = false;
+    const pollLeaderboard = async () => {
+      try {
+        const res = await fetch("/api/leaderboard");
+        if (!res.ok) return;
+        const json = await res.json();
+        const entries = (json.entries ?? []) as LeaderboardEntry[];
+        if (cancelled) return;
+
+        if (seenLeaderboardIdsRef.current === null) {
+          seenLeaderboardIdsRef.current = new Set(entries.map((e) => e.id));
+          return;
+        }
+
+        for (const entry of entries) {
+          if (!seenLeaderboardIdsRef.current.has(entry.id)) {
+            seenLeaderboardIdsRef.current.add(entry.id);
+            pushNotification(
+              "leaderboard",
+              `New Ranked Player: ${entry.name}`,
+              `Scored ${entry.score}/1,000 on ${entry.difficulty} mode!`,
+              "Challenge 1v1",
+              () => {
+                setPendingDuel({
+                  seed: entry.seed,
+                  difficulty: entry.difficulty,
+                  challengerName: entry.name,
+                  targetScore: entry.score,
+                });
+                setActiveTab("play");
+              }
+            );
+          }
+        }
+      } catch {
+        // ignore transient polling errors
+      }
+    };
+
+    pollLeaderboard();
+    const interval = setInterval(pollLeaderboard, 25_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [pushNotification]);
 
   useEffect(() => {
     try {
@@ -101,6 +186,15 @@ export function TailQuestApp() {
           : inventory.lifelines5050,
     };
     persistInventory(nextInv, spentXp + cost);
+    pushNotification(
+      "reward",
+      kind === "freeze"
+        ? "Streak Freeze Shield Unlocked!"
+        : "50/50 Lifeline Added!",
+      kind === "freeze"
+        ? "Your daily streak is protected if you miss a day."
+        : "Use it inside any 3+ option round to remove a wrong choice."
+    );
   };
 
   const handleBuyOrEquipBadge = (
@@ -110,14 +204,26 @@ export function TailQuestApp() {
   ) => {
     const alreadyUnlocked = inventory.unlockedBadges.includes(badgeId);
     if (!alreadyUnlocked && spendableXp < cost) return;
+    const equipping = inventory.equippedBadge !== label;
     const nextInv: RewardsInventory = {
       ...inventory,
       unlockedBadges: alreadyUnlocked
         ? inventory.unlockedBadges
         : [...inventory.unlockedBadges, badgeId],
-      equippedBadge: inventory.equippedBadge === label ? null : label,
+      equippedBadge: equipping ? label : null,
     };
     persistInventory(nextInv, alreadyUnlocked ? spentXp : spentXp + cost);
+    pushNotification(
+      "reward",
+      alreadyUnlocked
+        ? equipping
+          ? `Equipped ${label}`
+          : "Badge Unequipped"
+        : `Unlocked ${label}!`,
+      equipping
+        ? "Your badge now appears in the Play HUD and Leaderboard posts."
+        : "You can re-equip it anytime in the Rewards Shop."
+    );
   };
 
   const handleUseLifeline = () => {
@@ -142,6 +248,17 @@ export function TailQuestApp() {
     if (amount <= 0) return;
     setTotalXp((prev) => {
       const next = prev + amount;
+      const oldRank = getRankFromXp(prev);
+      const newRank = getRankFromXp(next);
+      if (newRank.level > oldRank.level) {
+        pushNotification(
+          "level-up",
+          `Level Up! Lv.${newRank.level} ${newRank.title}`,
+          `You crossed ${next} lifetime XP — check the Rewards Shop to spend XP!`,
+          "Open Rewards",
+          () => setRewardsOpen(true)
+        );
+      }
       try {
         localStorage.setItem("tq_xp", String(next));
       } catch {
@@ -177,6 +294,11 @@ export function TailQuestApp() {
       targetScore: entry.score,
     });
     setActiveTab("play");
+    pushNotification(
+      "duel",
+      `1v1 Duel vs ${entry.name}`,
+      `Beat ${entry.score}/1,000 on ${entry.difficulty} mode!`
+    );
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -264,6 +386,26 @@ export function TailQuestApp() {
               <Flame className="size-3.5 shrink-0 fill-amber-500 text-amber-500" />
               {streak}
             </span>
+
+            <NotificationBell
+              items={notifications}
+              open={notifOpen}
+              onToggle={() => {
+                setNotifOpen((o) => {
+                  const next = !o;
+                  if (next) {
+                    setNotifications((prev) =>
+                      prev.map((n) => ({ ...n, read: true }))
+                    );
+                  }
+                  return next;
+                });
+              }}
+              onClearAll={() => {
+                setNotifications([]);
+                setNotifOpen(false);
+              }}
+            />
 
             <button
               type="button"
@@ -366,6 +508,11 @@ export function TailQuestApp() {
         inventory={inventory}
         onBuyPowerup={handleBuyPowerup}
         onBuyOrEquipBadge={handleBuyOrEquipBadge}
+      />
+
+      <ToastBanner
+        toast={activeToast}
+        onDismiss={() => setActiveToast(null)}
       />
 
       {/* Clean Attribution Footer */}
