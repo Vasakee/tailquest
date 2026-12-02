@@ -25,7 +25,7 @@ All CoinGecko requests run server-side through Next.js Route Handlers with TTL c
 *Market & onchain data by CoinGecko API.*
 
 ## How Solana Is Used
-- **Anchor Rust Program (`anchor/programs/tailquest_scores/src/lib.rs`):** Program ID `9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V` — stores verifiable on-chain `PlayerProfile` PDAs (`best_score`, `total_points`, `games_played`, and Solana `Clock`-verified daily `streak`) and feeds directly into the Global Leaderboard.
+- **Anchor Rust Program (`anchor/programs/tailquest_scores/src/lib.rs`):** Deployed live on Solana Devnet — Program ID `9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V` ([Deploy Tx on Solscan](https://solscan.io/tx/5MrTFXLmhU2WU7KuYFXzwA3cCqKqHF8iTyTCSfMomW7EXBFbDZPKG8fUCREbLBbY884zqst22y1crGyPtwG95k6?cluster=devnet)) — stores verifiable on-chain `PlayerProfile` PDAs (`best_score`, `total_points`, `games_played`, and Solana `Clock`-verified daily `streak`) and feeds directly into the Global Leaderboard.
 - **Solana Wallet Adapter** (Phantom & Solflare) + `@solana/web3.js` RPC balance scanning.
 - **Jupiter Swap API** for 1-click safety-gated swaps (`SOL → Token`).
 - **Solana Actions / Blinks** (`/actions.json` + `/api/actions/play`) for playable daily challenges on X and `dial.to`.

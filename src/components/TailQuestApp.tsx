@@ -434,29 +434,6 @@ export function TailQuestApp() {
             style={{ width: `${Math.max(6, rank.progressPct)}%` }}
           />
         </div>
-
-        {/* Mobile Tab Bar */}
-        <div className="grid grid-cols-5 gap-1 border-t border-slate-100 bg-white px-2 py-2 md:hidden">
-          {navItems.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold transition ${
-                  active
-                    ? "border-2 border-[#2F8500] border-b-3 bg-[#4BCC00] text-[#0E281A]"
-                    : "border-2 border-[#E5F2E9] bg-[#F4FAF6] text-[#19412D]/75"
-                }`}
-              >
-                <Icon className="size-3.5" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
       </header>
 
       {/* Main Game Arena */}
@@ -515,8 +492,8 @@ export function TailQuestApp() {
         onDismiss={() => setActiveToast(null)}
       />
 
-      {/* Clean Attribution Footer */}
-      <footer className="border-t-2 border-[#D7E7DC] bg-white py-4">
+      {/* Clean Attribution Footer (extra bottom padding on mobile for fixed nav) */}
+      <footer className="border-t-2 border-[#D7E7DC] bg-white pt-4 pb-24 md:py-4">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-slate-500">
           <span>
             <strong className="font-bold text-[#19412D]">TailQuest</strong> ·
@@ -532,6 +509,35 @@ export function TailQuestApp() {
           </a>
         </div>
       </footer>
+
+      {/* Fixed Bottom Mobile Tab Bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 gap-1 border-t-2 border-[#D7E7DC] bg-white/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
+      >
+        {navItems.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.id);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold transition active:scale-95 ${
+                active
+                  ? "border-2 border-[#2F8500] border-b-3 bg-[#4BCC00] text-[#0E281A]"
+                  : "border-2 border-transparent text-[#19412D]/75 hover:bg-[#F4FAF6]"
+              }`}
+            >
+              <Icon className="size-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

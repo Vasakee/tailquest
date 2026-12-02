@@ -56,7 +56,7 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
     <div
       role="status"
       aria-live="polite"
-      className="tq-pop fixed right-4 bottom-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border-2 border-[#19412D] border-b-4 bg-white p-3.5 shadow-lg sm:right-6 sm:bottom-6"
+      className="tq-pop fixed right-4 bottom-20 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border-2 border-[#19412D] border-b-4 bg-white p-3.5 shadow-lg sm:right-6 md:bottom-6"
     >
       <div className="flex items-start gap-2.5">
         <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F1]">
