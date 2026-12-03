@@ -44,3 +44,6 @@ next-env.d.ts
 # Anchor build artifacts & deploy keypairs
 /anchor/target
 /anchor/.anchor
+
+# Local demo video recordings
+*.mp4
