@@ -151,7 +151,7 @@ export function TailQuestApp() {
       setMuted(savedMuted);
 
       const params = new URLSearchParams(window.location.search);
-      if (params.get("duel")) {
+      if (params.get("duel") || params.get("d")) {
         setActiveTab("play");
       }
     } catch {
@@ -457,6 +457,7 @@ export function TailQuestApp() {
             onOpenRewards={() => setRewardsOpen(true)}
             onStreakChange={setStreak}
             onEarnXp={handleEarnXp}
+            onNotify={pushNotification}
             lifelinesAvailable={inventory.lifelines5050}
             onUseLifeline={handleUseLifeline}
             equippedBadge={inventory.equippedBadge}

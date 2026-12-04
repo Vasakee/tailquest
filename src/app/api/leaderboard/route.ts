@@ -21,6 +21,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // live on-chain Solana Devnet PlayerProfile PDAs. Zero fake/seeded entries.
 const globalStore = globalThis as unknown as {
   __tqLeaderboardReal?: LeaderboardEntry[];
+  __tqPostedSeeds?: Set<string>;
 };
 
 function getEntries(): LeaderboardEntry[] {
@@ -28,6 +29,13 @@ function getEntries(): LeaderboardEntry[] {
     globalStore.__tqLeaderboardReal = [];
   }
   return globalStore.__tqLeaderboardReal;
+}
+
+function getPostedSeeds(): Set<string> {
+  if (!globalStore.__tqPostedSeeds) {
+    globalStore.__tqPostedSeeds = new Set<string>();
+  }
+  return globalStore.__tqPostedSeeds;
 }
 
 export async function GET(req: NextRequest) {
@@ -85,6 +93,16 @@ export async function POST(req: NextRequest) {
         ? `${body.wallet.slice(0, 4)}...${body.wallet.slice(-4)}`
         : null;
     const verifiedOnChain = Boolean(body?.verifiedOnChain);
+
+    const dedupeKey = `${name.toLowerCase()}::${seed}`;
+    const postedSeeds = getPostedSeeds();
+    if (postedSeeds.has(dedupeKey)) {
+      return NextResponse.json(
+        { error: "Score already posted for this challenge run." },
+        { status: 409 }
+      );
+    }
+    postedSeeds.add(dedupeKey);
 
     const entries = getEntries();
     const existing = entries.find(

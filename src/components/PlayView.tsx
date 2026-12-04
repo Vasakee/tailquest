@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -12,6 +12,7 @@ import {
   Gift,
   HelpCircle,
   Lightbulb,
+  Lock,
   RefreshCw,
   Scissors,
   Search,
@@ -38,10 +39,13 @@ import {
   TAILQUEST_PROGRAM_ID,
 } from "@/lib/solana-program";
 import { playGameSound } from "@/lib/game-fx";
+import type { DuelRoom } from "@/app/api/duel/route";
+import type { NotificationKind } from "./NotificationCenter";
 import { ConfettiBurst } from "./ConfettiBurst";
 import { Sparkline } from "./Sparkline";
 
 const KEYCAPS = ["A", "B", "C", "D", "E", "F"];
+const DUEL_TIMER_OPTIONS: Array<number | null> = [null, 15, 20, 30];
 
 interface RoundResult {
   roundNumber: number;
@@ -49,9 +53,20 @@ interface RoundResult {
   status: "win" | "partial" | "miss";
 }
 
+interface PersistedRunState {
+  seed: string;
+  currentIdx: number;
+  results: RoundResult[];
+  combo: number;
+  finished: boolean;
+  roundDeadlineMs: number | null;
+}
+
 export interface IncomingDuel {
+  code?: string;
   seed: string;
   difficulty: Difficulty;
+  timerSeconds?: number | null;
   challengerName: string;
   targetScore: number | null;
 }
@@ -65,6 +80,13 @@ interface PlayViewProps {
   onOpenRewards: () => void;
   onStreakChange: (streak: number) => void;
   onEarnXp: (amount: number) => void;
+  onNotify?: (
+    kind: NotificationKind,
+    title: string,
+    body: string,
+    actionLabel?: string,
+    onAction?: () => void
+  ) => void;
   lifelinesAvailable: number;
   onUseLifeline: () => void;
   equippedBadge: string | null;
@@ -75,24 +97,43 @@ interface PlayViewProps {
 
 const DIFFICULTY_META: Record<
   Difficulty,
-  { label: string; desc: string; pill: string }
+  { label: string; desc: string }
 > = {
   beginner: {
     label: "Beginner",
-    desc: "Helpful hints on · Clear choices · No timer",
-    pill: "bg-emerald-500 border-emerald-700 text-white",
+    desc: "Helpful hints on · Clear choices",
   },
   intermediate: {
     label: "Intermediate",
-    desc: "Optional hints · Harder pairs · No timer",
-    pill: "bg-amber-500 border-amber-700 text-white",
+    desc: "Optional hints · Harder pairs",
   },
   advanced: {
     label: "Advanced",
     desc: "20s timer · No hints · Tight matchups",
-    pill: "bg-slate-900 border-slate-950 text-white",
   },
 };
+
+function loadSavedRun(seed: string): PersistedRunState | null {
+  try {
+    const raw = localStorage.getItem(`tq_run_${seed}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedRunState;
+    if (parsed && parsed.seed === seed && Array.isArray(parsed.results)) {
+      return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function saveRun(state: PersistedRunState) {
+  try {
+    localStorage.setItem(`tq_run_${state.seed}`, JSON.stringify(state));
+  } catch {
+    // ignore
+  }
+}
 
 export function PlayView({
   username,
@@ -103,6 +144,7 @@ export function PlayView({
   onOpenRewards,
   onStreakChange,
   onEarnXp,
+  onNotify,
   lifelinesAvailable,
   onUseLifeline,
   equippedBadge,
@@ -116,7 +158,17 @@ export function PlayView({
   const [playStyle, setPlayStyle] = useState<"solo" | "duel">("solo");
   const [soloSubMode, setSoloSubMode] = useState<"daily" | "practice">("daily");
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
+  const [duelTimer, setDuelTimer] = useState<number | null>(20);
+
+  // Duel room state (both host & invited guest)
+  const [hostedRoom, setHostedRoom] = useState<DuelRoom | null>(null);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [incomingDuel, setIncomingDuel] = useState<IncomingDuel | null>(null);
+  const [inviteDecision, setInviteDecision] = useState<
+    "none" | "pending" | "accepted" | "declined"
+  >("none");
+  const [inviteError, setInviteError] = useState<string | null>(null);
+
   const playerName = username;
   const setPlayerName = onChangeUsername;
   const [copiedDuelLink, setCopiedDuelLink] = useState(false);
@@ -140,6 +192,8 @@ export function PlayView({
   const [confettiOn, setConfettiOn] = useState(false);
   const [finished, setFinished] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [roundDeadlineMs, setRoundDeadlineMs] = useState<number | null>(null);
+  const [restoredFromLock, setRestoredFromLock] = useState(false);
 
   // Post-game actions
   const [copiedScore, setCopiedScore] = useState(false);
@@ -150,71 +204,185 @@ export function PlayView({
   const [postingLb, setPostingLb] = useState(false);
   const [postedLb, setPostedLb] = useState(false);
 
-  // Sync external duel triggered from the Leaderboard "Challenge" button
-  useEffect(() => {
-    if (externalDuel) {
-      setIncomingDuel(externalDuel);
-      setPlayStyle("duel");
-      setDifficulty(externalDuel.difficulty);
-    }
-  }, [externalDuel]);
+  const answeringRef = useRef(false);
+  const lastNotifiedRoomStatusRef = useRef<string | null>(null);
+  const lastNotifiedGuestScoreRef = useRef<number | null>(null);
 
   const triggerConfetti = useCallback(() => {
     setConfettiOn(true);
     setTimeout(() => setConfettiOn(false), 1600);
   }, []);
 
+  // Effective per-round timer (1v1 duel custom timer overrides default; Advanced defaults to 20s)
+  const effectiveTimerSeconds =
+    playStyle === "duel"
+      ? incomingDuel?.timerSeconds ?? hostedRoom?.timerSeconds ?? duelTimer
+      : challenge?.timeLimitSeconds ?? null;
+
+  // Sync external duel triggered from the Leaderboard "Challenge" button
+  useEffect(() => {
+    if (externalDuel) {
+      setIncomingDuel(externalDuel);
+      setInviteDecision("pending");
+      setPlayStyle("duel");
+      setDifficulty(externalDuel.difficulty);
+    }
+  }, [externalDuel]);
+
+  // Parse short duel code (?d=XXXXXX) or legacy (?duel=...) from URL
   useEffect(() => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      const duelSeed = params.get("duel");
-      const diffParam = params.get("diff") as Difficulty | null;
-      const by = params.get("by");
-      const target = params.get("target");
-
       if (localStorage.getItem("tq_guide_dismissed") === "1") {
         setShowGuide(false);
       }
+      const params = new URLSearchParams(window.location.search);
+      const shortCode = params.get("d")?.trim().toUpperCase();
+      const legacySeed = params.get("duel");
 
-      if (duelSeed) {
+      if (shortCode) {
+        setPlayStyle("duel");
+        setLoading(true);
+        fetch(`/api/duel?code=${encodeURIComponent(shortCode)}`)
+          .then(async (res) => {
+            const json = await res.json();
+            if (!res.ok || !json.room) {
+              throw new Error(json.error || "Duel invite expired or not found");
+            }
+            const room = json.room as DuelRoom;
+            setIncomingDuel({
+              code: room.code,
+              seed: room.seed,
+              difficulty: room.difficulty,
+              timerSeconds: room.timerSeconds,
+              challengerName: room.hostName,
+              targetScore: room.hostScore,
+            });
+            setDifficulty(room.difficulty);
+            // If guest already played or accepted this seed before refresh, restore directly!
+            const saved = loadSavedRun(room.seed);
+            if (saved && (saved.results.length > 0 || saved.finished)) {
+              setInviteDecision("accepted");
+            } else {
+              setInviteDecision("pending");
+            }
+          })
+          .catch((e) => {
+            setInviteError(
+              e instanceof Error ? e.message : "Could not load duel invite"
+            );
+            setLoading(false);
+          });
+      } else if (legacySeed) {
+        const diffParam = params.get("diff") as Difficulty | null;
         const validDiff: Difficulty =
           diffParam === "intermediate" || diffParam === "advanced"
             ? diffParam
             : "beginner";
         setIncomingDuel({
-          seed: duelSeed,
+          seed: legacySeed,
           difficulty: validDiff,
-          challengerName: by || "A Friend",
-          targetScore: target ? Number(target) : null,
+          timerSeconds: validDiff === "advanced" ? 20 : null,
+          challengerName: params.get("by") || "A Friend",
+          targetScore: params.get("target") ? Number(params.get("target")) : null,
         });
         setPlayStyle("duel");
         setDifficulty(validDiff);
+        const saved = loadSavedRun(legacySeed);
+        setInviteDecision(
+          saved && (saved.results.length > 0 || saved.finished)
+            ? "accepted"
+            : "pending"
+        );
       }
     } catch {
       // ignore
     }
   }, []);
 
+  // Poll hosted duel room every 5 seconds for real-time Accept / Decline / Finish alerts!
+  useEffect(() => {
+    if (!hostedRoom) return;
+    let cancelled = false;
+
+    const pollRoom = async () => {
+      try {
+        const res = await fetch(
+          `/api/duel?code=${encodeURIComponent(hostedRoom.code)}`
+        );
+        if (!res.ok || cancelled) return;
+        const json = await res.json();
+        const fresh = json.room as DuelRoom | undefined;
+        if (!fresh || cancelled) return;
+
+        setHostedRoom(fresh);
+
+        if (
+          fresh.status !== lastNotifiedRoomStatusRef.current &&
+          fresh.status !== "pending"
+        ) {
+          lastNotifiedRoomStatusRef.current = fresh.status;
+          if (fresh.status === "accepted") {
+            onNotify?.(
+              "duel",
+              `${fresh.guestName || "Your friend"} accepted your 1v1 Duel!`,
+              `Room ${fresh.code} is live — both of you are playing the exact same 5 questions.`
+            );
+          } else if (fresh.status === "declined") {
+            onNotify?.(
+              "safety",
+              `${fresh.guestName || "Your friend"} declined your 1v1 Duel`,
+              `Invite ${fresh.code} was declined. Create a new link to challenge someone else!`
+            );
+          }
+        }
+
+        if (
+          fresh.guestScore !== null &&
+          fresh.guestScore !== lastNotifiedGuestScoreRef.current
+        ) {
+          lastNotifiedGuestScoreRef.current = fresh.guestScore;
+          onNotify?.(
+            "duel",
+            `${fresh.guestName || "Your friend"} finished: ${fresh.guestScore}/1,000!`,
+            fresh.hostScore !== null
+              ? fresh.hostScore > fresh.guestScore
+                ? `You won ${fresh.hostScore} vs ${fresh.guestScore}!`
+                : fresh.hostScore === fresh.guestScore
+                ? `Dead heat at ${fresh.hostScore}/1,000!`
+                : `${fresh.guestName} beat your ${fresh.hostScore}/1,000!`
+              : "Finish your 5 rounds to see who wins the duel!"
+          );
+        }
+      } catch {
+        // ignore transient errors
+      }
+    };
+
+    const timer = setInterval(pollRoom, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [hostedRoom, onNotify]);
+
   const loadChallenge = useCallback(
     async (
       mode: "daily" | "practice" | "duel",
       diff: Difficulty,
-      fixedSeed?: string
+      fixedSeed?: string,
+      customTimerSec?: number | null
     ) => {
       setLoading(true);
       setError(null);
-      setCurrentIdx(0);
       setSelectedId(null);
       setSelectedBasket([]);
       setEliminatedIds([]);
       setRevealed(false);
       setShowHintToggle(false);
-      setResults([]);
-      setCombo(0);
-      setFinished(false);
       setTxSig(null);
       setTxError(null);
-      setPostedLb(false);
+      setRestoredFromLock(false);
+      answeringRef.current = false;
 
       try {
         const seedParam = fixedSeed
@@ -229,7 +397,49 @@ export function PlayView({
         if (!res.ok) throw new Error(json.error || "Failed to load challenge");
         const loaded = json as DailyChallenge;
         setChallenge(loaded);
-        setTimeLeft(loaded.timeLimitSeconds);
+
+        const timerSec =
+          customTimerSec !== undefined ? customTimerSec : loaded.timeLimitSeconds;
+
+        // Anti-refresh lock: restore locked progress for Daily & 1v1 Duel seeds!
+        const shouldLockProgress = mode === "daily" || mode === "duel";
+        const saved = shouldLockProgress ? loadSavedRun(loaded.seed) : null;
+
+        if (saved && (saved.results.length > 0 || saved.finished)) {
+          setResults(saved.results);
+          setCombo(saved.combo || 0);
+          setFinished(saved.finished);
+          const nextIdx = Math.min(saved.currentIdx, loaded.rounds.length - 1);
+          setCurrentIdx(nextIdx);
+          setRestoredFromLock(true);
+          if (!saved.finished && timerSec) {
+            const deadline = saved.roundDeadlineMs ?? Date.now() + timerSec * 1000;
+            setRoundDeadlineMs(deadline);
+            setTimeLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+          } else {
+            setRoundDeadlineMs(null);
+            setTimeLeft(null);
+          }
+        } else {
+          setCurrentIdx(0);
+          setResults([]);
+          setCombo(0);
+          setFinished(false);
+          if (timerSec) {
+            const deadline = Date.now() + timerSec * 1000;
+            setRoundDeadlineMs(deadline);
+            setTimeLeft(timerSec);
+          } else {
+            setRoundDeadlineMs(null);
+            setTimeLeft(null);
+          }
+        }
+
+        try {
+          setPostedLb(localStorage.getItem(`tq_posted_${loaded.seed}`) === "1");
+        } catch {
+          setPostedLb(false);
+        }
       } catch (e) {
         setError(
           e instanceof Error ? e.message : "Could not load today's game"
@@ -241,56 +451,96 @@ export function PlayView({
     []
   );
 
+  // Trigger challenge load when mode/difficulty changes (wait for guest accept if invite pending!)
   useEffect(() => {
     if (playStyle === "duel") {
-      loadChallenge(
-        "duel",
-        incomingDuel?.difficulty ?? difficulty,
-        incomingDuel?.seed
-      );
+      if (incomingDuel) {
+        if (inviteDecision === "accepted") {
+          loadChallenge(
+            "duel",
+            incomingDuel.difficulty,
+            incomingDuel.seed,
+            incomingDuel.timerSeconds ?? null
+          );
+        } else {
+          setLoading(false);
+        }
+      } else {
+        loadChallenge(
+          "duel",
+          difficulty,
+          hostedRoom?.seed,
+          hostedRoom ? hostedRoom.timerSeconds : duelTimer
+        );
+      }
     } else {
       loadChallenge(soloSubMode, difficulty);
     }
-  }, [playStyle, soloSubMode, difficulty, incomingDuel, loadChallenge]);
+  }, [
+    playStyle,
+    soloSubMode,
+    difficulty,
+    duelTimer,
+    incomingDuel,
+    inviteDecision,
+    hostedRoom,
+    loadChallenge,
+  ]);
 
   const currentRound: ChallengeRound | undefined =
     challenge?.rounds[currentIdx];
 
-  // 20s timer for Advanced mode
+  // Countdown timer synced to wall-clock deadline (cannot be reset by refreshing!)
   useEffect(() => {
     if (
-      !challenge?.timeLimitSeconds ||
+      !roundDeadlineMs ||
       revealed ||
       finished ||
       loading ||
-      timeLeft === null
+      inviteDecision === "pending"
     ) {
       return;
     }
-    if (timeLeft <= 0) {
-      setRevealed(true);
-      setCombo(0);
-      playGameSound("wrong", muted);
-      if (currentRound) {
-        setResults((prev) => [
-          ...prev,
+
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((roundDeadlineMs - Date.now()) / 1000));
+      setTimeLeft(rem);
+      if (rem <= 0 && !answeringRef.current && currentRound && challenge) {
+        answeringRef.current = true;
+        setRevealed(true);
+        setCombo(0);
+        playGameSound("wrong", muted);
+        const nextResults: RoundResult[] = [
+          ...results,
           { roundNumber: currentRound.roundNumber, points: 0, status: "miss" },
-        ]);
+        ];
+        setResults(nextResults);
+        if (challenge.mode !== "practice") {
+          saveRun({
+            seed: challenge.seed,
+            currentIdx: currentIdx + 1,
+            results: nextResults,
+            combo: 0,
+            finished: currentIdx + 1 >= challenge.rounds.length,
+            roundDeadlineMs: null,
+          });
+        }
       }
-      return;
-    }
-    const id = setTimeout(
-      () => setTimeLeft((t) => (t !== null ? t - 1 : null)),
-      1000
-    );
-    return () => clearTimeout(id);
+    };
+
+    tick();
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
   }, [
-    challenge?.timeLimitSeconds,
+    roundDeadlineMs,
     revealed,
     finished,
     loading,
-    timeLeft,
+    inviteDecision,
     currentRound,
+    challenge,
+    results,
+    currentIdx,
     muted,
   ]);
 
@@ -317,32 +567,52 @@ export function PlayView({
     [playStyle, soloSubMode, challenge, onStreakChange]
   );
 
+  // Persist answer immediately so refreshing NEVER lets the user retry answered questions!
+  const commitRoundResult = (
+    roundRes: RoundResult,
+    nextCombo: number
+  ) => {
+    const nextResults = [...results, roundRes];
+    setResults(nextResults);
+    if (challenge && challenge.mode !== "practice") {
+      saveRun({
+        seed: challenge.seed,
+        currentIdx: currentIdx + 1,
+        results: nextResults,
+        combo: nextCombo,
+        finished: currentIdx + 1 >= challenge.rounds.length,
+        roundDeadlineMs: null,
+      });
+    }
+  };
+
   const handleSingleChoice = (optionId: string) => {
-    if (revealed || !currentRound) return;
+    if (revealed || answeringRef.current || !currentRound) return;
+    answeringRef.current = true;
     setSelectedId(optionId);
     setRevealed(true);
 
     const isCorrect = optionId === currentRound.correctOptionId;
     const pts = isCorrect ? currentRound.maxPoints : 0;
+    const nextCombo = isCorrect ? combo + 1 : 0;
 
+    setCombo(nextCombo);
     if (isCorrect) {
-      setCombo((c) => c + 1);
       onEarnXp(pts);
       playGameSound("correct", muted);
       triggerConfetti();
     } else {
-      setCombo(0);
       playGameSound("wrong", muted);
     }
 
-    setResults((prev) => [
-      ...prev,
+    commitRoundResult(
       {
         roundNumber: currentRound.roundNumber,
         points: pts,
         status: isCorrect ? "win" : "miss",
       },
-    ]);
+      nextCombo
+    );
   };
 
   const handleToggleBasket = (optionId: string) => {
@@ -357,9 +627,10 @@ export function PlayView({
   };
 
   const handleSubmitBasket = () => {
-    if (revealed || !currentRound) return;
+    if (revealed || answeringRef.current || !currentRound) return;
     const limit = currentRound.pickCount ?? 3;
     if (selectedBasket.length < limit) return;
+    answeringRef.current = true;
 
     const pickedOpts = currentRound.options.filter((o) =>
       selectedBasket.includes(o.id)
@@ -371,46 +642,174 @@ export function PlayView({
 
     let pts = 80;
     let status: RoundResult["status"] = "miss";
+    let nextCombo = 0;
     if (avgReturn >= bench) {
       pts = currentRound.maxPoints;
       status = "win";
-      setCombo((c) => c + 1);
+      nextCombo = combo + 1;
       playGameSound("correct", muted);
       triggerConfetti();
     } else if (avgReturn >= bench - 3) {
       pts = 120;
       status = "partial";
+      nextCombo = combo;
       playGameSound("correct", muted);
     } else {
-      setCombo(0);
       playGameSound("wrong", muted);
     }
 
+    setCombo(nextCombo);
     onEarnXp(pts);
     setRevealed(true);
-    setResults((prev) => [
-      ...prev,
+    commitRoundResult(
       { roundNumber: currentRound.roundNumber, points: pts, status },
-    ]);
+      nextCombo
+    );
   };
+
+  const syncScoreToDuelRoom = useCallback(
+    async (finalScore: number) => {
+      const code = incomingDuel?.code || hostedRoom?.code;
+      if (!code) return;
+      const role = incomingDuel ? "guest" : "host";
+      try {
+        await fetch("/api/duel", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code,
+            action: "submit_score",
+            role,
+            score: finalScore,
+            guestName: playerName.trim() || "Challenger",
+          }),
+        });
+      } catch {
+        // ignore
+      }
+    },
+    [incomingDuel, hostedRoom, playerName]
+  );
 
   const handleNext = () => {
     if (!challenge) return;
+    answeringRef.current = false;
     if (currentIdx + 1 >= challenge.rounds.length) {
       setFinished(true);
       recordStreakIfDaily(totalScore);
+      syncScoreToDuelRoom(totalScore);
       playGameSound("victory", muted);
       triggerConfetti();
     } else {
       playGameSound("click", muted);
-      setCurrentIdx((i) => i + 1);
+      const nextIdx = currentIdx + 1;
+      setCurrentIdx(nextIdx);
       setSelectedId(null);
       setSelectedBasket([]);
       setEliminatedIds([]);
       setRevealed(false);
       setShowHintToggle(false);
-      setTimeLeft(challenge.timeLimitSeconds);
+      if (effectiveTimerSeconds) {
+        const deadline = Date.now() + effectiveTimerSeconds * 1000;
+        setRoundDeadlineMs(deadline);
+        setTimeLeft(effectiveTimerSeconds);
+        if (challenge.mode !== "practice") {
+          saveRun({
+            seed: challenge.seed,
+            currentIdx: nextIdx,
+            results,
+            combo,
+            finished: false,
+            roundDeadlineMs: deadline,
+          });
+        }
+      } else {
+        setRoundDeadlineMs(null);
+        setTimeLeft(null);
+      }
     }
+  };
+
+  // Create short /d/XXXXXX Duel Room & copy crisp short link!
+  const handleCreateAndCopyShortDuel = async (includeScore: boolean) => {
+    if (!challenge || creatingRoom) return;
+    setCreatingRoom(true);
+    try {
+      let room = hostedRoom;
+      if (!room || room.seed !== challenge.seed) {
+        const res = await fetch("/api/duel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            hostName: playerName.trim() || "Player",
+            difficulty: challenge.difficulty,
+            timerSeconds: duelTimer,
+            seed: challenge.seed,
+            hostScore: includeScore ? totalScore : null,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json.room) throw new Error("Failed to create duel");
+        room = json.room as DuelRoom;
+        setHostedRoom(room);
+        lastNotifiedRoomStatusRef.current = "pending";
+        lastNotifiedGuestScoreRef.current = null;
+      } else if (includeScore && room.hostScore === null) {
+        await fetch("/api/duel", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code: room.code,
+            action: "submit_score",
+            role: "host",
+            score: totalScore,
+          }),
+        });
+      }
+
+      const shortUrl = `${window.location.origin}/d/${room.code}`;
+      await navigator.clipboard.writeText(shortUrl);
+      setCopiedDuelLink(true);
+      onNotify?.(
+        "duel",
+        `Short Duel Link Copied (/d/${room.code})`,
+        "You'll get a live alert here as soon as your friend accepts or declines!"
+      );
+      setTimeout(() => setCopiedDuelLink(false), 2500);
+    } finally {
+      setCreatingRoom(false);
+    }
+  };
+
+  const handleAcceptInvite = async () => {
+    if (!incomingDuel) return;
+    if (incomingDuel.code) {
+      await fetch("/api/duel", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: incomingDuel.code,
+          action: "accept",
+          guestName: playerName.trim() || "Challenger",
+        }),
+      }).catch(() => {});
+    }
+    setInviteDecision("accepted");
+  };
+
+  const handleDeclineInvite = async () => {
+    if (incomingDuel?.code) {
+      await fetch("/api/duel", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: incomingDuel.code,
+          action: "decline",
+          guestName: playerName.trim() || "Your friend",
+        }),
+      }).catch(() => {});
+    }
+    setInviteDecision("declined");
   };
 
   const emojiGrid = results
@@ -421,24 +820,10 @@ export function PlayView({
 
   const handleCopyScore = async () => {
     if (!challenge) return;
-    const text = `TailQuest (${DIFFICULTY_META[challenge.difficulty].label})\n${emojiGrid} ${totalScore}/1000\nCan you beat my score on today's 60-second Solana market game?`;
+    const text = `TailQuest (${DIFFICULTY_META[challenge.difficulty].label})\n${emojiGrid} ${totalScore}/1000\nPlay today's 60-second Solana market game!`;
     await navigator.clipboard.writeText(text);
     setCopiedScore(true);
     setTimeout(() => setCopiedScore(false), 2000);
-  };
-
-  const handleCopyDuelLink = async (includeScore: boolean) => {
-    if (!challenge) return;
-    const url = new URL(window.location.origin);
-    url.searchParams.set("duel", challenge.seed);
-    url.searchParams.set("diff", challenge.difficulty);
-    url.searchParams.set("by", playerName.trim() || "Your Friend");
-    if (includeScore) {
-      url.searchParams.set("target", String(totalScore));
-    }
-    await navigator.clipboard.writeText(url.toString());
-    setCopiedDuelLink(true);
-    setTimeout(() => setCopiedDuelLink(false), 2500);
   };
 
   const handleCopyBlink = async () => {
@@ -470,7 +855,7 @@ export function PlayView({
       setTxError(
         e instanceof Error
           ? e.message
-          : "Switch Phantom/Solflare to Devnet (or check SOL balance) and try again."
+          : "Switch Phantom/Solflare to Devnet (with Devnet SOL) and try again."
       );
     } finally {
       setLockingChain(false);
@@ -497,8 +882,13 @@ export function PlayView({
           verifiedOnChain: Boolean(txSig),
         }),
       });
-      if (res.ok) {
+      if (res.ok || res.status === 409) {
         setPostedLb(true);
+        try {
+          localStorage.setItem(`tq_posted_${challenge.seed}`, "1");
+        } catch {
+          // ignore
+        }
       }
     } finally {
       setPostingLb(false);
@@ -513,6 +903,138 @@ export function PlayView({
       // ignore
     }
   };
+
+  // ================= INVITED FRIEND ACCEPT / DECLINE GATE =================
+  if (inviteError) {
+    return (
+      <div className="mx-auto max-w-lg">
+        <div className="tq-card p-6 text-center">
+          <XCircle className="mx-auto size-10 text-red-500" />
+          <h2 className="mt-3 text-lg font-black text-[#19412D]">
+            Duel Invite Unavailable
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">{inviteError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setInviteError(null);
+              setPlayStyle("solo");
+              window.history.replaceState({}, "", "/");
+            }}
+            className="tq-btn-green mt-5 rounded-2xl px-5 py-2.5 text-sm font-extrabold"
+          >
+            Play Solo Daily Instead
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (incomingDuel && inviteDecision === "pending") {
+    return (
+      <div className="mx-auto max-w-lg">
+        <div className="tq-card tq-pop p-6 text-center sm:p-8">
+          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border-2 border-[#0D261A] bg-[#19412D] text-[#14F195]">
+            <Swords className="size-8" />
+          </div>
+          <span className="mt-4 inline-block rounded-full bg-[#4BCC00]/15 px-3 py-1 text-xs font-black text-[#19412D]">
+            1V1 DUEL INVITATION
+          </span>
+          <h1 className="mt-2 text-2xl font-black text-[#19412D]">
+            {incomingDuel.challengerName} challenged you!
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Compete head-to-head on the exact same 5 live Solana &amp; long-tail
+            market questions.
+          </p>
+
+          <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border-2 border-[#D7E7DC] bg-[#F4FAF6] p-3 text-xs">
+            <div>
+              <p className="font-semibold text-slate-500">Level</p>
+              <p className="font-black text-[#19412D] capitalize">
+                {incomingDuel.difficulty}
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-slate-500">Timer</p>
+              <p className="font-black text-[#19412D]">
+                {incomingDuel.timerSeconds
+                  ? `${incomingDuel.timerSeconds}s / round`
+                  : "No timer"}
+              </p>
+            </div>
+            <div>
+              <p className="font-semibold text-slate-500">Target</p>
+              <p className="font-black text-[#19412D]">
+                {incomingDuel.targetScore !== null
+                  ? `${incomingDuel.targetScore} pts`
+                  : "Live race"}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 text-left">
+            <label className="text-xs font-extrabold text-[#19412D]">
+              Your player name
+            </label>
+            <input
+              type="text"
+              value={playerName}
+              onChange={(e) => setPlayerName(e.target.value)}
+              maxLength={20}
+              placeholder="Enter your name so they know who accepted…"
+              className="mt-1.5 w-full rounded-2xl border-2 border-[#D7E7DC] bg-[#F4FAF6] px-4 py-2.5 text-sm font-bold text-[#19412D] outline-none focus:border-[#4BCC00] focus:bg-white"
+            />
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={handleDeclineInvite}
+              className="rounded-2xl border-2 border-slate-200 border-b-4 bg-white py-3 text-sm font-extrabold text-slate-700 transition hover:bg-slate-50 active:translate-y-0.5 active:border-b-2"
+            >
+              Decline
+            </button>
+            <button
+              type="button"
+              onClick={handleAcceptInvite}
+              className="tq-btn-green rounded-2xl py-3 text-sm font-black"
+            >
+              Accept Challenge ⚔️
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (incomingDuel && inviteDecision === "declined") {
+    return (
+      <div className="mx-auto max-w-lg">
+        <div className="tq-card p-6 text-center">
+          <h2 className="text-lg font-black text-[#19412D]">
+            Challenge Declined
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            We let {incomingDuel.challengerName} know you declined this round.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setIncomingDuel(null);
+              setInviteDecision("none");
+              onClearExternalDuel?.();
+              setPlayStyle("solo");
+              window.history.replaceState({}, "", "/");
+            }}
+            className="tq-btn-green mt-5 rounded-2xl px-5 py-2.5 text-sm font-extrabold"
+          >
+            Play Solo Daily
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // ---- Controls Bar ----
   const controlsBar = (
@@ -532,27 +1054,37 @@ export function PlayView({
           </p>
           <p className="mt-1 text-xs leading-relaxed text-emerald-900/80">
             Answer <strong>5 quick rounds</strong> using real market data —{" "}
-            <strong>zero money risked</strong> and no wallet needed. Earn XP,
-            build streaks, or challenge a friend to a <strong>1v1 Duel</strong>!
+            <strong>zero money risked</strong> and no wallet needed. Answers lock
+            automatically so every Daily &amp; 1v1 Duel is 100% fair!
           </p>
         </div>
       )}
 
-      {incomingDuel && (
+      {restoredFromLock && !finished && (
+        <div className="flex items-center gap-2 rounded-xl border border-[#D7E7DC] bg-[#F4FAF6] px-3.5 py-2 text-xs font-semibold text-[#19412D]">
+          <Lock className="size-3.5 text-[#2F8500]" />
+          Progress restored — answered rounds are locked so you can&apos;t replay
+          already-revealed questions.
+        </div>
+      )}
+
+      {incomingDuel && inviteDecision === "accepted" && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#19412D] border-b-4 bg-[#19412D] px-4 py-3 text-xs text-white">
           <div className="flex items-center gap-2">
             <Swords className="size-4 text-[#14F195]" />
             <span>
-              <strong className="text-[#14F195]">⚔️ 1v1 Friend Duel:</strong>{" "}
+              <strong className="text-[#14F195]">⚔️ Live 1v1 Duel:</strong> vs{" "}
+              {incomingDuel.challengerName}
               {incomingDuel.targetScore !== null
-                ? `Beat ${incomingDuel.challengerName}'s score of ${incomingDuel.targetScore}/1,000 on the exact same 5 questions!`
-                : `${incomingDuel.challengerName} challenged you to the exact same 5 questions!`}
+                ? ` (Target: ${incomingDuel.targetScore}/1,000)`
+                : ""}
             </span>
           </div>
           <button
             type="button"
             onClick={() => {
               setIncomingDuel(null);
+              setInviteDecision("none");
               onClearExternalDuel?.();
               setPlayStyle("solo");
               window.history.replaceState({}, "", "/");
@@ -564,17 +1096,19 @@ export function PlayView({
         </div>
       )}
 
-      {/* Chunky Mode & Level Pill Row (mobile-friendly full-width stacking) */}
+      {/* Chunky Mode & Level Pill Row */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="grid grid-cols-3 gap-1 rounded-2xl border-2 border-slate-200 border-b-4 bg-white p-1 text-xs font-extrabold sm:inline-flex">
           <button
             type="button"
             onClick={() => {
               setIncomingDuel(null);
+              setInviteDecision("none");
+              setHostedRoom(null);
               setPlayStyle("solo");
               setSoloSubMode("daily");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 transition ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 transition ${
               playStyle === "solo" && soloSubMode === "daily"
                 ? "bg-[#19412D] text-white"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -587,10 +1121,12 @@ export function PlayView({
             type="button"
             onClick={() => {
               setIncomingDuel(null);
+              setInviteDecision("none");
+              setHostedRoom(null);
               setPlayStyle("solo");
               setSoloSubMode("practice");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 transition ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 transition ${
               playStyle === "solo" && soloSubMode === "practice"
                 ? "bg-[#19412D] text-white"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -602,7 +1138,7 @@ export function PlayView({
           <button
             type="button"
             onClick={() => setPlayStyle("duel")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 transition ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 transition ${
               playStyle === "duel"
                 ? "bg-[#19412D] text-[#14F195]"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -638,31 +1174,71 @@ export function PlayView({
         </div>
       </div>
 
+      {/* 1v1 Duel Host Setup Bar (Custom Timer + Short Link /d/XXXXXX + Live Status!) */}
       {playStyle === "duel" && !incomingDuel && challenge && !finished && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-[#D7E7DC] border-b-4 bg-white px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <Swords className="size-4 text-[#19412D]" />
-            <span className="font-semibold text-slate-600">Your name:</span>
-            <input
-              type="text"
-              value={playerName}
-              onChange={(e) => setPlayerName(e.target.value)}
-              maxLength={18}
-              className="w-28 rounded-xl border-2 border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-900 outline-none focus:border-[#4BCC00]"
-            />
+        <div className="space-y-2.5 rounded-2xl border-2 border-[#D7E7DC] border-b-4 bg-white p-3.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-extrabold text-[#19412D]">
+                <Clock className="size-3.5 text-[#2F8500]" />
+                Round Timer:
+              </span>
+              <div className="inline-flex rounded-xl border border-[#D7E7DC] bg-[#F4FAF6] p-0.5 font-bold">
+                {DUEL_TIMER_OPTIONS.map((sec) => (
+                  <button
+                    key={String(sec)}
+                    type="button"
+                    onClick={() => {
+                      setHostedRoom(null);
+                      setDuelTimer(sec);
+                    }}
+                    className={`rounded-lg px-2 py-1 text-[11px] transition ${
+                      duelTimer === sec
+                        ? "bg-[#19412D] text-[#14F195]"
+                        : "text-slate-600 hover:text-[#19412D]"
+                    }`}
+                  >
+                    {sec ? `${sec}s` : "Off"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={creatingRoom}
+              onClick={() => handleCreateAndCopyShortDuel(false)}
+              className="tq-btn-indigo inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 font-extrabold disabled:opacity-50"
+            >
+              {copiedDuelLink ? (
+                <Check className="size-3.5" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+              {copiedDuelLink
+                ? `Copied /d/${hostedRoom?.code}`
+                : hostedRoom
+                ? `Copy /d/${hostedRoom.code}`
+                : "Create Short Invite Link"}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => handleCopyDuelLink(false)}
-            className="tq-btn-indigo inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 font-extrabold"
-          >
-            {copiedDuelLink ? (
-              <Check className="size-3.5" />
-            ) : (
-              <Copy className="size-3.5" />
-            )}
-            {copiedDuelLink ? "Duel Link Copied!" : "Copy Invite Link"}
-          </button>
+
+          {hostedRoom && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4FAF6] px-3 py-2 text-[11px]">
+              <span className="font-mono font-bold text-[#19412D]">
+                Room: /d/{hostedRoom.code}
+              </span>
+              <span className="font-extrabold text-[#2F8500]">
+                {hostedRoom.status === "pending"
+                  ? "⏳ Waiting for friend to accept…"
+                  : hostedRoom.status === "accepted"
+                  ? `⚔️ ${hostedRoom.guestName} accepted & is playing!`
+                  : hostedRoom.status === "declined"
+                  ? `❌ ${hostedRoom.guestName} declined`
+                  : `🏆 ${hostedRoom.guestName} scored ${hostedRoom.guestScore}/1,000`}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -724,48 +1300,45 @@ export function PlayView({
       ? `https://solscan.io/tx/${txSig}?cluster=devnet`
       : null;
 
+    const opponentName =
+      incomingDuel?.challengerName ?? hostedRoom?.guestName ?? null;
+    const opponentScore =
+      incomingDuel?.targetScore ?? hostedRoom?.guestScore ?? null;
     const duelWon =
-      incomingDuel && incomingDuel.targetScore !== null
-        ? totalScore > incomingDuel.targetScore
-        : null;
-    const duelTie =
-      incomingDuel && incomingDuel.targetScore !== null
-        ? totalScore === incomingDuel.targetScore
-        : false;
+      opponentScore !== null ? totalScore > opponentScore : null;
+    const duelTie = opponentScore !== null ? totalScore === opponentScore : false;
 
     return (
       <div className="mx-auto max-w-xl space-y-5">
         <ConfettiBurst active={confettiOn} />
         <div className="tq-card tq-pop p-6 text-center sm:p-8">
           <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border-2 border-amber-300 border-b-4 bg-amber-100 text-amber-600">
-            {incomingDuel ? (
+            {incomingDuel || hostedRoom ? (
               <Swords className="size-8" />
             ) : (
               <Trophy className="size-8" />
             )}
           </div>
           <p className="mt-4 text-xs font-extrabold tracking-wider text-emerald-700 uppercase">
-            {incomingDuel
+            {incomingDuel || hostedRoom
               ? `1v1 Duel Complete · ${DIFFICULTY_META[challenge.difficulty].label}`
-              : playStyle === "duel"
-              ? `1v1 Duel Ready · ${DIFFICULTY_META[challenge.difficulty].label}`
-              : `${soloSubMode === "daily" ? "Daily Quest Complete" : "Practice Run Complete"} · ${DIFFICULTY_META[challenge.difficulty].label}`}
+              : `${soloSubMode === "daily" ? "Daily Quest Locked" : "Practice Run Complete"} · ${DIFFICULTY_META[challenge.difficulty].label}`}
           </p>
 
-          {incomingDuel && incomingDuel.targetScore !== null ? (
+          {opponentName && opponentScore !== null ? (
             <div className="mt-3 rounded-2xl border-2 border-[#19412D] bg-[#19412D] p-4 text-white">
               <p className="text-xl font-black text-[#14F195]">
                 {duelWon
-                  ? `🏆 You beat ${incomingDuel.challengerName}!`
+                  ? `🏆 You beat ${opponentName}!`
                   : duelTie
-                  ? `🤝 Dead heat with ${incomingDuel.challengerName}!`
-                  : `😅 ${incomingDuel.challengerName} took this round!`}
+                  ? `🤝 Dead heat with ${opponentName}!`
+                  : `😅 ${opponentName} took this round!`}
               </p>
               <div className="mt-2 flex items-center justify-center gap-6 text-sm font-black">
                 <span className="text-[#4BCC00]">You: {totalScore}</span>
                 <span className="text-emerald-200/60">vs</span>
                 <span className="text-white">
-                  {incomingDuel.challengerName}: {incomingDuel.targetScore}
+                  {opponentName}: {opponentScore}
                 </span>
               </div>
             </div>
@@ -787,17 +1360,10 @@ export function PlayView({
           >
             {emojiGrid}
           </div>
-          <p className="mt-2 text-sm font-medium text-slate-600">
-            {totalScore >= 800
-              ? "Legendary read! You spot long-tail winners like a pro."
-              : totalScore >= 500
-              ? "Nice run — send a 1v1 Duel link to a friend or level up to Intermediate!"
-              : "Every round builds your market instinct. Try a fresh shuffled run!"}
-          </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
             <button
-              onClick={() => handleCopyDuelLink(true)}
+              onClick={() => handleCreateAndCopyShortDuel(true)}
               className="tq-btn-indigo inline-flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-extrabold"
             >
               {copiedDuelLink ? (
@@ -806,8 +1372,8 @@ export function PlayView({
                 <Swords className="size-4" />
               )}
               {copiedDuelLink
-                ? "Challenge Link Copied!"
-                : "Challenge a Friend"}
+                ? `Copied /d/${hostedRoom?.code}`
+                : "Challenge a Friend (Short Link)"}
             </button>
 
             <button
@@ -835,7 +1401,7 @@ export function PlayView({
             </button>
           </div>
 
-          {/* Post Score to Global Leaderboard */}
+          {/* Post Score to Global Leaderboard (1x per seed anti-cheat) */}
           <div className="mt-6 rounded-2xl border-2 border-[#D7E7DC] bg-[#F4FAF6] p-4 text-left">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2">
@@ -928,6 +1494,8 @@ export function PlayView({
             <button
               onClick={() => {
                 setIncomingDuel(null);
+                setInviteDecision("none");
+                setHostedRoom(null);
                 setPlayStyle("solo");
                 setSoloSubMode("practice");
                 loadChallenge("practice", difficulty);
@@ -977,7 +1545,7 @@ export function PlayView({
       <ConfettiBurst active={confettiOn} />
       {controlsBar}
 
-      {/* Live Game HUD: Player Tag, Combo, Timer, Score */}
+      {/* Live Game HUD */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 rounded-lg bg-[#EEF7F1] px-2.5 py-1 font-extrabold text-[#19412D]">
@@ -1000,7 +1568,7 @@ export function PlayView({
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-black ${
                 timeLeft <= 5
                   ? "animate-pulse bg-red-500 text-white"
-                  : "bg-slate-900 text-white"
+                  : "bg-[#19412D] text-[#14F195]"
               }`}
             >
               <Clock className="size-3.5" />
@@ -1076,7 +1644,6 @@ export function PlayView({
           {currentRound.prompt}
         </p>
 
-        {/* Beginner Hint */}
         {!revealed && shouldShowHint && (
           <div className="mt-3.5 flex items-start gap-2 rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950">
             <Lightbulb className="mt-0.5 size-4 shrink-0 text-amber-500" />
@@ -1096,7 +1663,6 @@ export function PlayView({
           </button>
         )}
 
-        {/* Chart Detective Visual */}
         {currentRound.type === "chart-detective" &&
           currentRound.chartVisible &&
           currentRound.chartFull && (
@@ -1125,7 +1691,6 @@ export function PlayView({
             </div>
           )}
 
-        {/* Tactile 3D Answer Tiles */}
         <div
           className={`mt-5 grid gap-3.5 ${
             currentRound.type === "chart-detective"
@@ -1189,7 +1754,6 @@ export function PlayView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    {/* Keycap Badge */}
                     <span
                       className={`flex size-7 shrink-0 items-center justify-center rounded-lg border-2 text-xs font-black ${
                         isSelected
@@ -1284,7 +1848,6 @@ export function PlayView({
           })}
         </div>
 
-        {/* Submit Basket Button */}
         {currentRound.type === "beat-sol" && !revealed && (
           <div className="mt-5 flex items-center justify-between gap-3">
             <p className="text-xs font-bold text-slate-500">
@@ -1305,7 +1868,6 @@ export function PlayView({
           </div>
         )}
 
-        {/* Punchy Reveal Banner */}
         {revealed && lastResult && (
           <div
             className={`tq-pop mt-5 rounded-2xl border-2 p-4 ${
