@@ -14,6 +14,7 @@ import {
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import { VersionedTransaction } from "@solana/web3.js";
 import type { TokenSafetyReport, TrafficLight } from "@/lib/safety-engine";
+import type { NotificationKind } from "./NotificationCenter";
 import { Sparkline } from "./Sparkline";
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
@@ -53,9 +54,16 @@ function statusStyles(status: TrafficLight) {
 
 interface XRayViewProps {
   initialMint?: string | null;
+  onNotify?: (
+    kind: NotificationKind,
+    title: string,
+    body: string,
+    actionLabel?: string,
+    onAction?: () => void
+  ) => void;
 }
 
-export function XRayView({ initialMint }: XRayViewProps) {
+export function XRayView({ initialMint, onNotify }: XRayViewProps) {
   const { connection } = useConnection();
   const { publicKey, sendTransaction } = useWallet();
 
@@ -87,14 +95,22 @@ export function XRayView({ initialMint }: XRayViewProps) {
       const res = await fetch(`/api/xray?mint=${encodeURIComponent(clean)}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to inspect token");
-      setReport(json as TokenSafetyReport);
+      const parsed = json as TokenSafetyReport;
+      setReport(parsed);
+      if (parsed.verdict === "risk" || parsed.verdict === "caution") {
+        onNotify?.(
+          "safety",
+          `${parsed.verdict === "risk" ? "High Risk" : "Caution"}: ${parsed.symbol}`,
+          parsed.verdictSummary || parsed.verdictTitle
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not inspect token");
       setReport(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onNotify]);
 
   useEffect(() => {
     const target = initialMint || QUICK_TOKENS[0].mint;
@@ -140,6 +156,11 @@ export function XRayView({ initialMint }: XRayViewProps) {
       const tx = VersionedTransaction.deserialize(txBuf);
       const sig = await sendTransaction(tx, connection);
       setSwapSig(sig);
+      onNotify?.(
+        "onchain",
+        `Jupiter Swap Confirmed: ${solAmount} SOL → ${report.symbol}`,
+        `Tx ${sig.slice(0, 8)}…${sig.slice(-6)} submitted on Solana.`
+      );
     } catch (e) {
       setSwapError(e instanceof Error ? e.message : "Swap failed");
     } finally {

@@ -14,6 +14,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { getRankFromXp } from "@/lib/game-fx";
+import { useWallet } from "@solana/wallet-adapter-react";
 import type { LeaderboardEntry } from "@/app/api/leaderboard/route";
 import { WelcomeHero } from "./WelcomeHero";
 import { PlayView, type IncomingDuel } from "./PlayView";
@@ -37,6 +38,9 @@ const WalletMultiButton = dynamic(
 type TabId = "home" | "play" | "ranks" | "xray" | "wallet";
 
 export function TailQuestApp() {
+  const { publicKey } = useWallet();
+  const prevWalletRef = useRef<string | null>(null);
+  const walletInitRef = useRef(false);
   const [activeTab, setActiveTab] = useState<TabId>("home");
   const [username, setUsername] = useState<string>("");
   const [xrayMint, setXrayMint] = useState<string | null>(null);
@@ -76,13 +80,59 @@ export function TailQuestApp() {
         actionLabel,
         onAction,
       };
-      setNotifications((prev) => [item, ...prev].slice(0, 20));
+      setNotifications((prev) => {
+        const next = [item, ...prev].slice(0, 25);
+        try {
+          const serializable = next.map(({ onAction: _omit, ...rest }) => rest);
+          localStorage.setItem("tq_notifications", JSON.stringify(serializable));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
       setActiveToast(item);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setActiveToast(null), 4500);
     },
     []
   );
+
+  // Restore saved notifications & notify on wallet connect / disconnect
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("tq_notifications");
+      if (saved) {
+        const parsed = JSON.parse(saved) as AppNotification[];
+        if (Array.isArray(parsed)) setNotifications(parsed.slice(0, 25));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    const current = publicKey ? publicKey.toBase58() : null;
+    if (!walletInitRef.current) {
+      walletInitRef.current = true;
+      prevWalletRef.current = current;
+      return;
+    }
+    if (current && current !== prevWalletRef.current) {
+      const short = `${current.slice(0, 4)}…${current.slice(-4)}`;
+      pushNotification(
+        "wallet",
+        `Wallet Connected (${short})`,
+        "You now have the On-Chain Verified badge and can save Trophy PDAs on Solana Devnet."
+      );
+    } else if (!current && prevWalletRef.current) {
+      pushNotification(
+        "wallet",
+        "Wallet Disconnected",
+        "Playing in Guest Mode. Reconnect anytime to claim On-Chain Trophies."
+      );
+    }
+    prevWalletRef.current = current;
+  }, [publicKey, pushNotification]);
 
   // Real-time leaderboard polling (every 25s) for real new players & challengers
   useEffect(() => {
@@ -394,9 +444,21 @@ export function TailQuestApp() {
                 setNotifOpen((o) => {
                   const next = !o;
                   if (next) {
-                    setNotifications((prev) =>
-                      prev.map((n) => ({ ...n, read: true }))
-                    );
+                    setNotifications((prev) => {
+                      const updated = prev.map((n) => ({ ...n, read: true }));
+                      try {
+                        const serializable = updated.map(
+                          ({ onAction: _omit, ...rest }) => rest
+                        );
+                        localStorage.setItem(
+                          "tq_notifications",
+                          JSON.stringify(serializable)
+                        );
+                      } catch {
+                        // ignore
+                      }
+                      return updated;
+                    });
                   }
                   return next;
                 });
@@ -404,6 +466,11 @@ export function TailQuestApp() {
               onClearAll={() => {
                 setNotifications([]);
                 setNotifOpen(false);
+                try {
+                  localStorage.removeItem("tq_notifications");
+                } catch {
+                  // ignore
+                }
               }}
             />
 
@@ -472,9 +539,14 @@ export function TailQuestApp() {
             onStartPlay={() => setActiveTab("play")}
           />
         )}
-        {activeTab === "xray" && <XRayView initialMint={xrayMint} />}
+        {activeTab === "xray" && (
+          <XRayView initialMint={xrayMint} onNotify={pushNotification} />
+        )}
         {activeTab === "wallet" && (
-          <WalletView onInspectToken={handleInspectToken} />
+          <WalletView
+            onInspectToken={handleInspectToken}
+            onNotify={pushNotification}
+          />
         )}
       </main>
 

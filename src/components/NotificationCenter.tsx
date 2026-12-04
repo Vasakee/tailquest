@@ -6,8 +6,10 @@ import {
   CheckCircle2,
   Gift,
   ShieldAlert,
+  ShieldCheck,
   Swords,
   Trophy,
+  Wallet,
   X,
 } from "lucide-react";
 
@@ -16,7 +18,9 @@ export type NotificationKind =
   | "reward"
   | "leaderboard"
   | "duel"
-  | "safety";
+  | "safety"
+  | "wallet"
+  | "onchain";
 
 export interface AppNotification {
   id: string;
@@ -41,6 +45,10 @@ function kindIcon(kind: NotificationKind) {
       return <Swords className="size-4 text-[#19412D]" />;
     case "safety":
       return <ShieldAlert className="size-4 text-red-600" />;
+    case "wallet":
+      return <Wallet className="size-4 text-[#2F8500]" />;
+    case "onchain":
+      return <ShieldCheck className="size-4 text-[#2F8500]" />;
   }
 }
 
@@ -164,6 +172,18 @@ export function NotificationBell({
                     <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
                       {item.body}
                     </p>
+                    {item.actionLabel && item.onAction && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          item.onAction?.();
+                          onToggle();
+                        }}
+                        className="mt-1.5 inline-flex items-center rounded-lg bg-[#4BCC00] px-2 py-0.5 text-[10px] font-extrabold text-[#0E281A] hover:bg-[#43B800]"
+                      >
+                        {item.actionLabel}
+                      </button>
+                    )}
                     <p className="mt-1 text-[10px] font-semibold text-slate-400">
                       {new Date(item.createdAt).toLocaleTimeString([], {
                         hour: "2-digit",

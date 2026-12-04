@@ -9,12 +9,20 @@ import {
 } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import type { WalletGradeReport } from "@/app/api/wallet/grade/route";
+import type { NotificationKind } from "./NotificationCenter";
 
 interface WalletViewProps {
   onInspectToken: (mint: string) => void;
+  onNotify?: (
+    kind: NotificationKind,
+    title: string,
+    body: string,
+    actionLabel?: string,
+    onAction?: () => void
+  ) => void;
 }
 
-export function WalletView({ onInspectToken }: WalletViewProps) {
+export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
   const { publicKey } = useWallet();
   const [report, setReport] = useState<WalletGradeReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -30,13 +38,27 @@ export function WalletView({ onInspectToken }: WalletViewProps) {
       const res = await fetch(`/api/wallet/grade?${qs}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to grade wallet");
-      setReport(json as WalletGradeReport);
+      const graded = json as WalletGradeReport;
+      setReport(graded);
+      if (graded.grade === "D" || graded.grade === "C") {
+        onNotify?.(
+          "safety",
+          `Wallet Safety Warning: Grade ${graded.grade} (${graded.score}/100)`,
+          graded.headline || "Some tokens in this wallet have thin liquidity or high risk."
+        );
+      } else if (!demo) {
+        onNotify?.(
+          "wallet",
+          `Wallet IQ Graded: ${graded.grade} (${graded.score}/100)`,
+          graded.headline || "Portfolio safety & liquidity check complete."
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not grade wallet");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onNotify]);
 
   useEffect(() => {
     if (publicKey) {

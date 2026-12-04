@@ -812,11 +812,18 @@ export function PlayView({
         body: JSON.stringify({
           code: incomingDuel.code,
           action: "accept",
-          guestName: playerName.trim() || "Challenger",
+          guestName: resolvedIdentityName || "Challenger",
         }),
       }).catch(() => {});
     }
     setInviteDecision("accepted");
+    onNotify?.(
+      "duel",
+      `1v1 Duel Accepted vs ${incomingDuel.challengerName}`,
+      incomingDuel.timerSeconds
+        ? `Timer set to ${incomingDuel.timerSeconds}s per round. Good luck!`
+        : "No timer limit — beat their score!"
+    );
   };
 
   const handleDeclineInvite = async () => {
@@ -827,11 +834,16 @@ export function PlayView({
         body: JSON.stringify({
           code: incomingDuel.code,
           action: "decline",
-          guestName: playerName.trim() || "Your friend",
+          guestName: resolvedIdentityName || "Your friend",
         }),
       }).catch(() => {});
     }
     setInviteDecision("declined");
+    onNotify?.(
+      "duel",
+      `Declined ${incomingDuel?.challengerName ?? "Friend"}'s Duel`,
+      "The host has been notified. You can still play Solo Daily anytime."
+    );
   };
 
   const emojiGrid = results
@@ -863,7 +875,7 @@ export function PlayView({
     setTxError(null);
     try {
       const devnetConn = new Connection(DEVNET_RPC_URL, "confirmed");
-      const baseName = playerName.trim() || "AnonGecko";
+      const baseName = resolvedIdentityName || "AnonGecko";
       const ix = await buildRecordScoreInstruction({
         authority: publicKey,
         nickname: baseName,
@@ -873,6 +885,13 @@ export function PlayView({
       const tx = new Transaction().add(ix);
       const sig = await sendTransaction(tx, devnetConn);
       setTxSig(sig);
+      onNotify?.(
+        "onchain",
+        "On-Chain Trophy Saved on Solana Devnet!",
+        `Score ${totalScore}/1,000 committed to your PlayerProfile PDA (tx ${sig.slice(0, 8)}…).`,
+        "View Leaderboard",
+        onGoToLeaderboard
+      );
     } catch (e) {
       setTxError(
         e instanceof Error
@@ -917,6 +936,15 @@ export function PlayView({
           localStorage.setItem(`tq_posted_${challenge.seed}`, "1");
         } catch {
           // ignore
+        }
+        if (res.ok) {
+          onNotify?.(
+            "leaderboard",
+            `Ranked on Global Leaderboard!`,
+            `${displayName} posted ${totalScore}/1,000 on ${challenge.difficulty} mode.`,
+            "View Ranks",
+            onGoToLeaderboard
+          );
         }
       } else {
         const errData = await res.json().catch(() => ({}));
