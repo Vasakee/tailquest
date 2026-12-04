@@ -222,13 +222,21 @@ export function LeaderboardView({
                     </span>
 
                     <div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-extrabold text-[#19412D]">
                           {player.name}
                         </span>
-                        {player.verifiedOnChain && (
-                          <ShieldCheck className="size-3.5 text-[#2F8500]" />
-                        )}
+                        {player.verifiedOnChain ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-[#19412D]">
+                            <ShieldCheck className="size-3 text-[#2F8500]" />
+                            On-Chain Verified
+                          </span>
+                        ) : player.wallet ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-[#D7E7DC] bg-[#EEF7F1] px-2 py-0.5 text-[10px] font-extrabold text-[#19412D]">
+                            <ShieldCheck className="size-3 text-[#2F8500]" />
+                            Wallet Verified
+                          </span>
+                        ) : null}
                         <span className="rounded-md bg-[#EEF7F1] px-1.5 py-0.5 text-[10px] font-extrabold text-[#19412D] capitalize">
                           {player.difficulty}
                         </span>

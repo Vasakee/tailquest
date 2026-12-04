@@ -74,11 +74,31 @@ export async function GET(req: NextRequest) {
   });
 }
 
+const GENERIC_NAMES = new Set(["player", "guest", "anon", "anongecko"]);
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const rawName = String(body?.name ?? "").trim().slice(0, 24);
-    const name = rawName || "AnonGecko";
+    const wallet =
+      typeof body?.wallet === "string" && body.wallet.length >= 8
+        ? `${body.wallet.slice(0, 4)}...${body.wallet.slice(-4)}`
+        : null;
+
+    const hasExplicitName =
+      rawName.length >= 2 && !GENERIC_NAMES.has(rawName.toLowerCase());
+
+    if (!wallet && !hasExplicitName) {
+      return NextResponse.json(
+        {
+          error:
+            "Connect a Solana wallet or enter a player name (min 2 characters) to rank on the Global Leaderboard.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const name = hasExplicitName ? rawName : wallet!;
     const score = Math.max(0, Math.min(1000, Math.round(Number(body?.score ?? 0))));
     const difficulty: Difficulty =
       body?.difficulty === "advanced"
@@ -88,10 +108,6 @@ export async function POST(req: NextRequest) {
         : "beginner";
     const seed = String(body?.seed ?? `${today()}-${difficulty}`).slice(0, 64);
     const streak = Math.max(0, Math.min(365, Math.round(Number(body?.streak ?? 1))));
-    const wallet =
-      typeof body?.wallet === "string" && body.wallet.length >= 8
-        ? `${body.wallet.slice(0, 4)}...${body.wallet.slice(-4)}`
-        : null;
     const verifiedOnChain = Boolean(body?.verifiedOnChain);
 
     const dedupeKey = `${name.toLowerCase()}::${seed}`;

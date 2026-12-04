@@ -22,11 +22,13 @@ import {
   Trophy,
   User,
   Users,
+  Wallet,
   X,
   XCircle,
   Zap,
 } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import { Connection, Transaction } from "@solana/web3.js";
 import type {
   ChallengeRound,
@@ -46,6 +48,7 @@ import { Sparkline } from "./Sparkline";
 
 const KEYCAPS = ["A", "B", "C", "D", "E", "F"];
 const DUEL_TIMER_OPTIONS: Array<number | null> = [null, 15, 20, 30];
+const GENERIC_NAMES = new Set(["player", "guest", "anon", "anongecko"]);
 
 interface RoundResult {
   roundNumber: number;
@@ -153,12 +156,14 @@ export function PlayView({
   muted,
 }: PlayViewProps) {
   const { publicKey, sendTransaction } = useWallet();
+  const { setVisible: setWalletModalVisible } = useWalletModal();
 
   // Mode & Difficulty state
   const [playStyle, setPlayStyle] = useState<"solo" | "duel">("solo");
   const [soloSubMode, setSoloSubMode] = useState<"daily" | "practice">("daily");
   const [difficulty, setDifficulty] = useState<Difficulty>("beginner");
   const [duelTimer, setDuelTimer] = useState<number | null>(20);
+  const [identityError, setIdentityError] = useState<string | null>(null);
 
   // Duel room state (both host & invited guest)
   const [hostedRoom, setHostedRoom] = useState<DuelRoom | null>(null);
@@ -171,6 +176,16 @@ export function PlayView({
 
   const playerName = username;
   const setPlayerName = onChangeUsername;
+  const trimmedName = playerName.trim();
+  const hasExplicitName =
+    trimmedName.length >= 2 && !GENERIC_NAMES.has(trimmedName.toLowerCase());
+  const shortWallet = publicKey
+    ? `${publicKey.toBase58().slice(0, 4)}…${publicKey.toBase58().slice(-4)}`
+    : null;
+  const hasRankedIdentity = Boolean(publicKey) || hasExplicitName;
+  const resolvedIdentityName = hasExplicitName
+    ? trimmedName
+    : shortWallet ?? "";
   const [copiedDuelLink, setCopiedDuelLink] = useState(false);
 
   // Beginner onboarding guide
@@ -733,6 +748,13 @@ export function PlayView({
   // Create short /d/XXXXXX Duel Room & copy crisp short link!
   const handleCreateAndCopyShortDuel = async (includeScore: boolean) => {
     if (!challenge || creatingRoom) return;
+    if (!hasRankedIdentity) {
+      setIdentityError(
+        "Enter a player name (2+ chars) or connect your Solana wallet before starting a 1v1 Duel."
+      );
+      return;
+    }
+    setIdentityError(null);
     setCreatingRoom(true);
     try {
       let room = hostedRoom;
@@ -741,7 +763,7 @@ export function PlayView({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            hostName: playerName.trim() || "Player",
+            hostName: resolvedIdentityName,
             difficulty: challenge.difficulty,
             timerSeconds: duelTimer,
             seed: challenge.seed,
@@ -864,10 +886,17 @@ export function PlayView({
 
   const handlePostToLeaderboard = async () => {
     if (!challenge || postingLb || postedLb) return;
+    if (!hasRankedIdentity) {
+      setIdentityError(
+        "Enter a player name (2+ chars) or connect your Solana wallet to rank on the Global Leaderboard."
+      );
+      return;
+    }
+    setIdentityError(null);
     setPostingLb(true);
     try {
       const savedStreak = Number(localStorage.getItem("tq_streak") || "1");
-      const baseName = playerName.trim() || "AnonGecko";
+      const baseName = resolvedIdentityName;
       const displayName = equippedBadge ? `${baseName} ${equippedBadge}` : baseName;
       const res = await fetch("/api/leaderboard", {
         method: "POST",
@@ -889,6 +918,9 @@ export function PlayView({
         } catch {
           // ignore
         }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.error) setIdentityError(errData.error);
       }
     } finally {
       setPostingLb(false);
@@ -1177,6 +1209,58 @@ export function PlayView({
       {/* 1v1 Duel Host Setup Bar (Custom Timer + Short Link /d/XXXXXX + Live Status!) */}
       {playStyle === "duel" && !incomingDuel && challenge && !finished && (
         <div className="space-y-2.5 rounded-2xl border-2 border-[#D7E7DC] border-b-4 bg-white p-3.5 text-xs">
+          {/* Host Identity Row */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            {publicKey ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-[#19412D]">
+                  <ShieldCheck className="size-3.5 text-[#2F8500]" />
+                  On-Chain Verified · {shortWallet}
+                </span>
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => {
+                    setPlayerName(e.target.value);
+                    setIdentityError(null);
+                  }}
+                  maxLength={20}
+                  placeholder="Optional nickname"
+                  className="w-36 rounded-xl border border-[#D7E7DC] bg-[#F4FAF6] px-2.5 py-1 text-[11px] font-bold text-[#19412D] outline-none focus:border-[#4BCC00]"
+                />
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 font-extrabold text-[#19412D]">
+                  <User className="size-3.5 text-[#2F8500]" />
+                  Your Name:
+                </span>
+                <input
+                  type="text"
+                  value={playerName}
+                  onChange={(e) => {
+                    setPlayerName(e.target.value);
+                    setIdentityError(null);
+                  }}
+                  maxLength={20}
+                  placeholder="Required for 1v1 Duel"
+                  className="w-40 rounded-xl border-2 border-[#D7E7DC] bg-[#F4FAF6] px-2.5 py-1 text-[11px] font-bold text-[#19412D] outline-none focus:border-[#4BCC00]"
+                />
+                <span className="text-[11px] font-semibold text-slate-400">
+                  or
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setWalletModalVisible(true)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-[#19412D] transition hover:bg-emerald-100"
+                >
+                  <Wallet className="size-3 text-[#2F8500]" />
+                  Connect Wallet
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 font-extrabold text-[#19412D]">
@@ -1222,6 +1306,12 @@ export function PlayView({
                 : "Create Short Invite Link"}
             </button>
           </div>
+
+          {identityError && (
+            <p className="rounded-xl bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-800">
+              {identityError}
+            </p>
+          )}
 
           {hostedRoom && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F4FAF6] px-3 py-2 text-[11px]">
@@ -1401,18 +1491,41 @@ export function PlayView({
             </button>
           </div>
 
-          {/* Post Score to Global Leaderboard (1x per seed anti-cheat) */}
+          {/* Post Score to Global Leaderboard (Required Wallet or Explicit Name + 1x per seed anti-cheat) */}
           <div className="mt-6 rounded-2xl border-2 border-[#D7E7DC] bg-[#F4FAF6] p-4 text-left">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-[#19412D]">
+                Global Leaderboard Entry
+              </span>
+              {publicKey ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-[#19412D]">
+                  <ShieldCheck className="size-3 text-[#2F8500]" />
+                  On-Chain Verified · {shortWallet}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                  Name or Wallet Required for Ranked
+                </span>
+              )}
+            </div>
+
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Trophy className="size-4 shrink-0 text-[#2F8500]" />
                 <input
                   type="text"
                   value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
+                  onChange={(e) => {
+                    setPlayerName(e.target.value);
+                    setIdentityError(null);
+                  }}
                   maxLength={20}
-                  placeholder="Your nickname"
-                  className="w-36 rounded-xl border-2 border-[#D7E7DC] bg-white px-3 py-1.5 text-xs font-bold text-[#19412D] outline-none focus:border-[#4BCC00]"
+                  placeholder={
+                    publicKey
+                      ? `Display name (or ${shortWallet})`
+                      : "Enter player name (min 2 chars)"
+                  }
+                  className="w-52 rounded-xl border-2 border-[#D7E7DC] bg-white px-3 py-1.5 text-xs font-bold text-[#19412D] outline-none focus:border-[#4BCC00]"
                 />
               </div>
               {postedLb ? (
@@ -1436,22 +1549,50 @@ export function PlayView({
                 </button>
               )}
             </div>
+            {identityError && (
+              <p className="mt-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                {identityError}
+              </p>
+            )}
           </div>
 
-          {/* On-Chain Trophy */}
-          <div className="mt-3 rounded-2xl border-2 border-emerald-200 bg-emerald-50/70 p-4 text-left">
+          {/* Post-Round 5 On-Chain Trophy PDA Prompt */}
+          <div className="mt-3 rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 to-[#EEF7F1] p-4 text-left">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="text-sm font-extrabold text-slate-900">
-                  🏅 Save your score PDA on Solana Devnet
-                </p>
-                <p className="text-xs text-slate-600">
-                  Updates your on-chain PlayerProfile PDA via Anchor program{" "}
-                  <span className="font-mono text-[11px] font-bold text-[#19412D]">
-                    {TAILQUEST_PROGRAM_ID.toBase58().slice(0, 6)}…
-                    {TAILQUEST_PROGRAM_ID.toBase58().slice(-4)}
-                  </span>
-                  .
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-extrabold text-[#19412D]">
+                    {publicKey
+                      ? "🏅 Save your score PDA on Solana Devnet"
+                      : "🏅 Claim Your On-Chain Trophy PDA"}
+                  </p>
+                  {publicKey && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-2 py-0.5 text-[10px] font-extrabold text-[#2F8500]">
+                      <ShieldCheck className="size-3" />
+                      On-Chain Verified
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-slate-600">
+                  {publicKey ? (
+                    <>
+                      Updates your on-chain PlayerProfile PDA via Anchor program{" "}
+                      <span className="font-mono text-[11px] font-bold text-[#19412D]">
+                        {TAILQUEST_PROGRAM_ID.toBase58().slice(0, 6)}…
+                        {TAILQUEST_PROGRAM_ID.toBase58().slice(-4)}
+                      </span>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      Connect your Solana wallet to earn the green{" "}
+                      <strong className="text-[#19412D]">
+                        On-Chain Verified
+                      </strong>{" "}
+                      badge and lock your {totalScore}/1,000 run into your
+                      PlayerProfile PDA on Solana Devnet.
+                    </>
+                  )}
                 </p>
               </div>
               {publicKey ? (
@@ -1468,9 +1609,14 @@ export function PlayView({
                     : "Save Trophy"}
                 </button>
               ) : (
-                <span className="text-xs font-bold text-emerald-800">
-                  Connect wallet in top bar
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setWalletModalVisible(true)}
+                  className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold"
+                >
+                  <Wallet className="size-4" />
+                  Connect Wallet &amp; Claim Trophy
+                </button>
               )}
             </div>
             {explorerUrl && (
