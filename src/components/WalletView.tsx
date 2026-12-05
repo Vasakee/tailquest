@@ -82,23 +82,36 @@ export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       {/* Intro / Action Bar */}
-      <div className="tq-card p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-lg font-black text-slate-900">
-              Wallet IQ Companion
-            </h1>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Grade your real Solana wallet&apos;s liquidity &amp; safety in one
-              glance — 100% live onchain data.
-            </p>
+      <div className="tq-card rounded-[2rem] bg-gradient-to-br from-[#FAF8F2] via-white to-[#FEF9E7] p-5 sm:p-6">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="size-14 shrink-0 overflow-hidden rounded-full border-3 border-[#FBBF24] bg-[#FEF3C7] shadow-sm sm:size-16">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/mascots/gecko-trophy.jpg"
+                alt="Wallet IQ mascot"
+                className="size-full object-cover"
+              />
+            </div>
+            <div>
+              <span className="inline-flex items-center rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10px] font-black tracking-wide text-[#92400E] uppercase">
+                🛡️ 100% Live On-Chain Grade
+              </span>
+              <h1 className="mt-1 text-xl font-black text-[#19412D]">
+                Wallet IQ Companion
+              </h1>
+              <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
+                Grade your real Solana wallet&apos;s liquidity &amp; safety in
+                one glance.
+              </p>
+            </div>
           </div>
           {publicKey ? (
             <button
               type="button"
               onClick={() => loadWalletGrade(publicKey.toBase58())}
               disabled={loading}
-              className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-extrabold disabled:opacity-50"
+              className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-black disabled:opacity-50"
             >
               <RefreshCw className="size-4" />
               {loading ? "Grading…" : "Refresh My Wallet"}
@@ -107,7 +120,7 @@ export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
             <button
               type="button"
               onClick={() => setWalletModalVisible(true)}
-              className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-extrabold"
+              className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-sm font-black"
             >
               <WalletIcon className="size-4" />
               Connect My Wallet
@@ -128,12 +141,12 @@ export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
             value={addressInput}
             onChange={(e) => setAddressInput(e.target.value)}
             placeholder="Or paste any public Solana wallet address to grade live…"
-            className="flex-1 rounded-xl border-2 border-[#D7E7DC] bg-[#F4FAF6] px-3.5 py-2 text-xs font-mono font-semibold text-[#19412D] outline-none focus:border-[#4BCC00] focus:bg-white"
+            className="flex-1 rounded-full border-2 border-[#D7E7DC] bg-white px-4 py-2.5 text-xs font-mono font-semibold text-[#19412D] outline-none focus:border-[#4BCC00]"
           />
           <button
             type="submit"
             disabled={loading || !addressInput.trim()}
-            className="tq-btn-dark inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-50"
+            className="tq-btn-indigo inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-5 py-2.5 text-xs font-black disabled:opacity-50"
           >
             <Search className="size-3.5" />
             {loading ? "Grading…" : "Grade Address"}

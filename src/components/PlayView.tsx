@@ -1041,13 +1041,20 @@ export function PlayView({
 
   if (incomingDuel && inviteDecision === "pending") {
     return (
-      <div className="mx-auto max-w-lg">
-        <div className="tq-card tq-pop p-6 text-center sm:p-8">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border-2 border-[#0D261A] bg-[#19412D] text-[#14F195]">
-            <Swords className="size-8" />
+      <div className="mx-auto max-w-lg pt-10">
+        <div className="tq-card tq-pop relative rounded-[2rem] bg-white px-6 pt-16 pb-7 text-center sm:px-8">
+          <div className="absolute -top-14 left-1/2 -translate-x-1/2">
+            <div className="size-28 overflow-hidden rounded-full border-4 border-[#4BCC00] bg-gradient-to-b from-[#4BCC00] to-[#15803D] shadow-lg ring-4 ring-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/mascots/gecko-duel.jpg"
+                alt="1v1 Duel challenger mascot"
+                className="size-full object-cover"
+              />
+            </div>
           </div>
-          <span className="mt-4 inline-block rounded-full bg-[#4BCC00]/15 px-3 py-1 text-xs font-black text-[#19412D]">
-            1V1 DUEL INVITATION
+          <span className="inline-block rounded-full bg-[#4BCC00]/15 px-3 py-1 text-xs font-black text-[#19412D]">
+            ⚔️ 1V1 DUEL INVITATION
           </span>
           <h1 className="mt-2 text-2xl font-black text-[#19412D]">
             {incomingDuel.challengerName} challenged you!
@@ -1788,8 +1795,19 @@ export function PlayView({
       {/* Live Game HUD */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-lg bg-[#EEF7F1] px-2.5 py-1 font-extrabold text-[#19412D]">
-            <User className="size-3 text-[#2F8500]" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D7E7DC] bg-white py-0.5 pr-3 pl-1 font-extrabold text-[#19412D] shadow-2xs">
+            <span className="size-6 overflow-hidden rounded-full border border-[#4BCC00]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  playStyle === "duel"
+                    ? "/mascots/gecko-duel.jpg"
+                    : "/mascots/gecko-think.jpg"
+                }
+                alt="Player mascot"
+                className="size-full object-cover"
+              />
+            </span>
             {username.trim() || "Guest"}
             {equippedBadge ? ` · ${equippedBadge}` : ""}
           </span>

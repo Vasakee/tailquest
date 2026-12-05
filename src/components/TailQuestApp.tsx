@@ -451,7 +451,7 @@ export function TailQuestApp() {
           {/* Desktop Tactile Switcher */}
           <nav
             aria-label="Primary navigation"
-            className="hidden shrink-0 items-center gap-1 rounded-2xl border-2 border-[#D7E7DC] bg-[#EEF7F1] p-1 md:flex"
+            className="hidden shrink-0 items-center gap-1 rounded-full border-2 border-[#D7E7DC] bg-[#FAF8F2] p-1 md:flex"
           >
             {navItems.map((tab) => {
               const Icon = tab.icon;
@@ -461,7 +461,7 @@ export function TailQuestApp() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold whitespace-nowrap transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold whitespace-nowrap transition ${
                     active
                       ? "border-2 border-[#2F8500] border-b-3 bg-[#4BCC00] text-[#0E281A]"
                       : "border-2 border-transparent text-[#19412D]/75 hover:bg-white hover:text-[#19412D]"
@@ -480,17 +480,17 @@ export function TailQuestApp() {
               type="button"
               onClick={() => setRewardsOpen(true)}
               title="Open XP Rewards Shop"
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl border-2 border-[#4BCC00]/60 bg-[#4BCC00]/15 px-2 py-1.5 text-xs font-extrabold whitespace-nowrap text-[#19412D] transition hover:bg-[#4BCC00]/25 active:scale-95 sm:gap-1.5 sm:px-2.5"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border-2 border-amber-300 bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-black whitespace-nowrap text-[#92400E] transition hover:bg-amber-200/80 active:scale-95 sm:gap-1.5 sm:px-3"
             >
-              <Gift className="size-3.5 shrink-0 text-[#2F8500]" />
+              <Gift className="size-3.5 shrink-0 text-[#D97706]" />
               <span>{spendableXp} XP</span>
             </button>
 
             <span
               title="Daily streak"
-              className="hidden shrink-0 items-center gap-1 rounded-xl border-2 border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold whitespace-nowrap text-amber-700 sm:inline-flex"
+              className="hidden shrink-0 items-center gap-1 rounded-full border-2 border-orange-200 bg-orange-50 px-2.5 py-1.5 text-xs font-black whitespace-nowrap text-orange-700 sm:inline-flex"
             >
-              <Flame className="size-3.5 shrink-0 fill-amber-500 text-amber-500" />
+              <Flame className="size-3.5 shrink-0 fill-orange-500 text-orange-500" />
               {streak}
             </span>
 

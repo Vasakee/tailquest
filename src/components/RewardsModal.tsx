@@ -71,40 +71,49 @@ export function RewardsModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="tq-card tq-pop max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-b-none p-5 sm:rounded-3xl sm:p-6"
+        className="tq-card tq-pop max-h-[88vh] w-full max-w-xl overflow-y-auto rounded-t-[2rem] rounded-b-none bg-[#FAF8F2] p-5 sm:rounded-[2rem] sm:p-6"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4BCC00]/15 px-2.5 py-0.5 text-[11px] font-black text-[#19412D]">
-              <Gift className="size-3.5 text-[#2F8500]" />
-              XP REWARDS SHOP
-            </span>
-            <h2 className="mt-1.5 text-xl font-black text-[#19412D]">
-              Spend Your XP on Power-Ups &amp; Perks
-            </h2>
-            <p className="text-xs text-slate-500">
-              Your Rank Level stays based on lifetime XP ({totalXp} XP). Spend
-              available XP freely!
-            </p>
+          <div className="flex items-center gap-3">
+            <div className="size-14 shrink-0 overflow-hidden rounded-full border-3 border-[#FBBF24] bg-[#FEF3C7] shadow-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/mascots/gecko-trophy.jpg"
+                alt="XP Rewards Shop mascot"
+                className="size-full object-cover"
+              />
+            </div>
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#4BCC00]/15 px-2.5 py-0.5 text-[11px] font-black text-[#19412D]">
+                <Gift className="size-3.5 text-[#2F8500]" />
+                XP REWARDS SHOP
+              </span>
+              <h2 className="mt-1 text-xl font-black text-[#19412D]">
+                Power-Ups &amp; Perks
+              </h2>
+              <p className="text-xs text-slate-500">
+                Lifetime XP ({totalXp} XP) keeps your rank — spend freely!
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close rewards shop"
-            className="rounded-xl border-2 border-[#D7E7DC] p-1.5 text-slate-500 hover:bg-[#F4FAF6] hover:text-[#19412D]"
+            className="rounded-full border-2 border-[#D7E7DC] bg-white p-1.5 text-slate-500 hover:bg-[#F4FAF6] hover:text-[#19412D]"
           >
             <X className="size-4" />
           </button>
         </div>
 
         {/* Spendable XP Balance Pill */}
-        <div className="mt-4 flex items-center justify-between rounded-2xl border-2 border-[#4BCC00]/50 bg-[#F4FAF6] px-4 py-3">
-          <span className="text-xs font-extrabold text-[#19412D]">
-            Available to Spend
+        <div className="mt-4 flex items-center justify-between rounded-full border-2 border-amber-300 bg-[#FEF3C7] px-5 py-2.5">
+          <span className="text-xs font-black text-[#92400E]">
+            🪙 Available XP Coins
           </span>
           <span className="inline-flex items-center gap-1.5 text-lg font-black text-[#19412D]">
-            <Star className="size-5 fill-[#4BCC00] text-[#2F8500]" />
+            <Star className="size-5 fill-[#F59E0B] text-[#D97706]" />
             {spendableXp} XP
           </span>
         </div>

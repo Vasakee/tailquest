@@ -170,41 +170,57 @@ export function XRayView({ initialMint, onNotify }: XRayViewProps) {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      {/* Clean Search Bar */}
-      <div className="tq-card p-5">
-        <h1 className="text-lg font-black text-slate-900">
-          Plain-English Token X-Ray
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Pick a coin below or paste any Solana token address to check if it&apos;s easy to trade, safe from scams, and active before you buy.
-        </p>
+      {/* Playful Mascot Detective Search Card */}
+      <div className="tq-card rounded-[2rem] bg-gradient-to-br from-[#FAF8F2] via-white to-[#F0F9FF] p-5 sm:p-6">
+        <div className="flex items-center gap-3.5">
+          <div className="size-14 shrink-0 overflow-hidden rounded-full border-3 border-[#38BDF8] bg-[#E0F2FE] shadow-sm sm:size-16">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/mascots/gecko-think.jpg"
+              alt="Token X-Ray detective gecko"
+              className="size-full object-cover"
+            />
+          </div>
+          <div>
+            <span className="inline-flex items-center rounded-full bg-[#E0F2FE] px-2.5 py-0.5 text-[10px] font-black tracking-wide text-[#0369A1] uppercase">
+              🔍 Plain-English Detective
+            </span>
+            <h1 className="mt-1 text-xl font-black text-[#19412D]">
+              Token X-Ray Scanner
+            </h1>
+            <p className="mt-0.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+              Pick a coin or paste any Solana token address to check liquidity,
+              pool age, and scam risk before you swap.
+            </p>
+          </div>
+        </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
             runXRay(mintInput);
           }}
-          className="mt-4 flex gap-2"
+          className="mt-4 flex flex-col gap-2 sm:flex-row"
         >
           <input
             type="text"
             value={mintInput}
             onChange={(e) => setMintInput(e.target.value)}
             placeholder="Pick a coin below or paste a Solana token address…"
-            className="flex-1 rounded-2xl border-2 border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none transition focus:border-emerald-500 focus:bg-white"
+            className="flex-1 rounded-full border-2 border-[#D7E7DC] bg-white px-4 py-2.5 text-sm font-semibold text-[#19412D] outline-none transition focus:border-[#4BCC00]"
           />
           <button
             type="submit"
             disabled={loading}
-            className="tq-btn-dark inline-flex items-center gap-1.5 rounded-2xl px-5 py-2.5 text-sm font-extrabold disabled:opacity-50"
+            className="tq-btn-green inline-flex items-center justify-center gap-1.5 rounded-full px-6 py-2.5 text-sm font-black disabled:opacity-50"
           >
             <Search className="size-4" />
-            {loading ? "Checking…" : "Check"}
+            {loading ? "Scanning…" : "Scan Coin"}
           </button>
         </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-slate-400">Try:</span>
+        <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-bold text-slate-400">Quick scan:</span>
           {QUICK_TOKENS.map((t) => (
             <button
               key={t.mint}
@@ -213,10 +229,10 @@ export function XRayView({ initialMint, onNotify }: XRayViewProps) {
                 setMintInput(t.mint);
                 runXRay(t.mint);
               }}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+              className={`rounded-full px-3 py-1 text-xs font-extrabold transition ${
                 mintInput === t.mint
-                  ? "bg-emerald-600 text-white"
-                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  ? "bg-[#19412D] text-[#14F195] shadow-xs"
+                  : "border border-[#D7E7DC] bg-white text-[#19412D] hover:bg-[#EEF7F1]"
               }`}
             >
               {t.label}
