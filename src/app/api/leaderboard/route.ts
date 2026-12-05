@@ -17,25 +17,126 @@ export interface LeaderboardEntry {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-// Stores real player submissions for this server instance, merged with
-// live on-chain Solana Devnet PlayerProfile PDAs. Zero fake/seeded entries.
+// Stores real player submissions persistently in Upstash Redis / Vercel KV
+// when configured, with automatic in-memory fallback, merged with live
+// on-chain Solana Devnet PlayerProfile PDAs. Zero fake/seeded entries.
 const globalStore = globalThis as unknown as {
   __tqLeaderboardReal?: LeaderboardEntry[];
   __tqPostedSeeds?: Set<string>;
 };
 
-function getEntries(): LeaderboardEntry[] {
+function getMemEntries(): LeaderboardEntry[] {
   if (!globalStore.__tqLeaderboardReal) {
     globalStore.__tqLeaderboardReal = [];
   }
   return globalStore.__tqLeaderboardReal;
 }
 
-function getPostedSeeds(): Set<string> {
+function getMemSeeds(): Set<string> {
   if (!globalStore.__tqPostedSeeds) {
     globalStore.__tqPostedSeeds = new Set<string>();
   }
   return globalStore.__tqPostedSeeds;
+}
+
+function getKvConfig(): { url: string; token: string } | null {
+  const url =
+    process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
+  const token =
+    process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+  if (!url || !token) return null;
+  return { url: url.replace(/\/$/, ""), token };
+}
+
+async function readStoredEntries(): Promise<LeaderboardEntry[]> {
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const res = await fetch(`${kv.url}/get/tq_leaderboard_entries`, {
+        headers: { Authorization: `Bearer ${kv.token}` },
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data?.result === "string") {
+          const parsed = JSON.parse(data.result);
+          if (Array.isArray(parsed)) {
+            globalStore.__tqLeaderboardReal = parsed as LeaderboardEntry[];
+            return globalStore.__tqLeaderboardReal;
+          }
+        }
+      }
+    } catch {
+      // fall through to memory store
+    }
+  }
+  return getMemEntries();
+}
+
+async function writeStoredEntries(entries: LeaderboardEntry[]): Promise<void> {
+  globalStore.__tqLeaderboardReal = entries;
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      await fetch(`${kv.url}/set/tq_leaderboard_entries`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${kv.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(entries),
+        cache: "no-store",
+      });
+    } catch {
+      // memory store already updated
+    }
+  }
+}
+
+async function hasPostedSeed(dedupeKey: string): Promise<boolean> {
+  if (getMemSeeds().has(dedupeKey)) return true;
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      const res = await fetch(
+        `${kv.url}/get/tq_lb_seed:${encodeURIComponent(dedupeKey)}`,
+        {
+          headers: { Authorization: `Bearer ${kv.token}` },
+          cache: "no-store",
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.result) {
+          getMemSeeds().add(dedupeKey);
+          return true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return false;
+}
+
+async function markSeedPosted(dedupeKey: string): Promise<void> {
+  getMemSeeds().add(dedupeKey);
+  const kv = getKvConfig();
+  if (kv) {
+    try {
+      // Keep dedupe lock for 7 days (604800s)
+      await fetch(
+        `${kv.url}/set/tq_lb_seed:${encodeURIComponent(dedupeKey)}/1?EX=604800`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${kv.token}` },
+          cache: "no-store",
+        }
+      );
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export async function GET(req: NextRequest) {
@@ -43,7 +144,10 @@ export async function GET(req: NextRequest) {
   const d = today();
 
   // Fetch 100% real on-chain Anchor PlayerProfile PDAs from Solana Devnet
-  const onChainProfiles = await fetchOnChainProfiles();
+  const [onChainProfiles, storedEntries] = await Promise.all([
+    fetchOnChainProfiles(),
+    readStoredEntries(),
+  ]);
   const onChainEntries: LeaderboardEntry[] = onChainProfiles.map((p) => ({
     id: `pda-${p.pda}`,
     name: p.nickname,
@@ -57,7 +161,7 @@ export async function GET(req: NextRequest) {
     updatedAt: new Date().toISOString(),
   }));
 
-  const localEntries = getEntries().filter(
+  const localEntries = storedEntries.filter(
     (local) =>
       !onChainEntries.some(
         (oc) => oc.name.toLowerCase() === local.name.toLowerCase()
@@ -68,10 +172,13 @@ export async function GET(req: NextRequest) {
     .filter((e) => (diff && diff !== "all" ? e.difficulty === diff : true))
     .sort((a, b) => b.totalPoints - a.totalPoints || b.score - a.score);
 
-  return NextResponse.json({
-    entries: list,
-    onChainCount: onChainEntries.length,
-  });
+  return NextResponse.json(
+    {
+      entries: list,
+      onChainCount: onChainEntries.length,
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 const GENERIC_NAMES = new Set(["player", "guest", "anon", "anongecko"]);
@@ -111,16 +218,15 @@ export async function POST(req: NextRequest) {
     const verifiedOnChain = Boolean(body?.verifiedOnChain);
 
     const dedupeKey = `${name.toLowerCase()}::${seed}`;
-    const postedSeeds = getPostedSeeds();
-    if (postedSeeds.has(dedupeKey)) {
+    if (await hasPostedSeed(dedupeKey)) {
       return NextResponse.json(
         { error: "Score already posted for this challenge run." },
         { status: 409 }
       );
     }
-    postedSeeds.add(dedupeKey);
+    await markSeedPosted(dedupeKey);
 
-    const entries = getEntries();
+    const entries = await readStoredEntries();
     const existing = entries.find(
       (e) => e.name.toLowerCase() === name.toLowerCase()
     );
@@ -134,6 +240,7 @@ export async function POST(req: NextRequest) {
       existing.wallet = wallet ?? existing.wallet;
       existing.verifiedOnChain = existing.verifiedOnChain || verifiedOnChain;
       existing.updatedAt = new Date().toISOString();
+      await writeStoredEntries(entries);
       return NextResponse.json({ entry: existing, updated: true });
     }
 
@@ -150,6 +257,7 @@ export async function POST(req: NextRequest) {
       updatedAt: new Date().toISOString(),
     };
     entries.push(newEntry);
+    await writeStoredEntries(entries);
     return NextResponse.json({ entry: newEntry, created: true });
   } catch {
     return NextResponse.json(
