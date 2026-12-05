@@ -27,6 +27,7 @@ import {
   ToastBanner,
   type AppNotification,
   type NotificationKind,
+  type NotificationTarget,
 } from "./NotificationCenter";
 
 const WalletMultiButton = dynamic(
@@ -62,6 +63,29 @@ export function TailQuestApp() {
   const seenLeaderboardIdsRef = useRef<Set<string> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const persistNotifs = useCallback((list: AppNotification[]) => {
+    try {
+      const serializable = list.map(({ onAction: _omit, ...rest }) => rest);
+      localStorage.setItem("tq_notifications", JSON.stringify(serializable));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const inferTarget = (
+    kind: NotificationKind,
+    title: string
+  ): NotificationTarget => {
+    if (kind === "duel") return "play";
+    if (kind === "leaderboard" || kind === "onchain") return "ranks";
+    if (kind === "wallet") return "wallet";
+    if (kind === "reward" || kind === "level-up") return "rewards";
+    if (kind === "safety") {
+      return title.toLowerCase().includes("wallet") ? "wallet" : "xray";
+    }
+    return "play";
+  };
+
   const pushNotification = useCallback(
     (
       kind: NotificationKind,
@@ -77,24 +101,57 @@ export function TailQuestApp() {
         body,
         createdAt: new Date().toISOString(),
         read: false,
+        target: inferTarget(kind, title),
         actionLabel,
         onAction,
       };
       setNotifications((prev) => {
         const next = [item, ...prev].slice(0, 25);
-        try {
-          const serializable = next.map(({ onAction: _omit, ...rest }) => rest);
-          localStorage.setItem("tq_notifications", JSON.stringify(serializable));
-        } catch {
-          // ignore
-        }
+        persistNotifs(next);
         return next;
       });
       setActiveToast(item);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       toastTimerRef.current = setTimeout(() => setActiveToast(null), 4500);
     },
-    []
+    [persistNotifs]
+  );
+
+  const handleMarkRead = useCallback(
+    (id: string) => {
+      setNotifications((prev) => {
+        const next = prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+        persistNotifs(next);
+        return next;
+      });
+    },
+    [persistNotifs]
+  );
+
+  const handleMarkAllRead = useCallback(() => {
+    setNotifications((prev) => {
+      const next = prev.map((n) => ({ ...n, read: true }));
+      persistNotifs(next);
+      return next;
+    });
+  }, [persistNotifs]);
+
+  const handleSelectNotification = useCallback(
+    (item: AppNotification) => {
+      handleMarkRead(item.id);
+      setNotifOpen(false);
+      if (item.onAction) {
+        item.onAction();
+        return;
+      }
+      const target = item.target ?? inferTarget(item.kind, item.title);
+      if (target === "rewards") {
+        setRewardsOpen(true);
+      } else {
+        setActiveTab(target);
+      }
+    },
+    [handleMarkRead]
   );
 
   // Restore saved notifications & notify on wallet connect / disconnect
@@ -440,29 +497,10 @@ export function TailQuestApp() {
             <NotificationBell
               items={notifications}
               open={notifOpen}
-              onToggle={() => {
-                setNotifOpen((o) => {
-                  const next = !o;
-                  if (next) {
-                    setNotifications((prev) => {
-                      const updated = prev.map((n) => ({ ...n, read: true }));
-                      try {
-                        const serializable = updated.map(
-                          ({ onAction: _omit, ...rest }) => rest
-                        );
-                        localStorage.setItem(
-                          "tq_notifications",
-                          JSON.stringify(serializable)
-                        );
-                      } catch {
-                        // ignore
-                      }
-                      return updated;
-                    });
-                  }
-                  return next;
-                });
-              }}
+              onToggle={() => setNotifOpen((o) => !o)}
+              onSelect={handleSelectNotification}
+              onMarkRead={handleMarkRead}
+              onMarkAllRead={handleMarkAllRead}
               onClearAll={() => {
                 setNotifications([]);
                 setNotifOpen(false);
@@ -563,6 +601,7 @@ export function TailQuestApp() {
       <ToastBanner
         toast={activeToast}
         onDismiss={() => setActiveToast(null)}
+        onSelect={handleSelectNotification}
       />
 
       {/* Clean Attribution Footer (extra bottom padding on mobile for fixed nav) */}

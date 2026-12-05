@@ -2,12 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  RefreshCw,
   Search,
   ShieldCheck,
-  Sparkles,
   Wallet as WalletIcon,
 } from "lucide-react";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useWalletModal } from "@solana/wallet-adapter-react-ui";
 import type { WalletGradeReport } from "@/app/api/wallet/grade/route";
 import type { NotificationKind } from "./NotificationCenter";
 
@@ -24,45 +25,57 @@ interface WalletViewProps {
 
 export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
   const { publicKey } = useWallet();
+  const { setVisible: setWalletModalVisible } = useWalletModal();
+  const [addressInput, setAddressInput] = useState("");
   const [report, setReport] = useState<WalletGradeReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadWalletGrade = useCallback(async (demo: boolean, address?: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const qs = demo
-        ? "demo=true"
-        : `address=${encodeURIComponent(address || "")}`;
-      const res = await fetch(`/api/wallet/grade?${qs}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to grade wallet");
-      const graded = json as WalletGradeReport;
-      setReport(graded);
-      if (graded.grade === "D" || graded.grade === "C") {
-        onNotify?.(
-          "safety",
-          `Wallet Safety Warning: Grade ${graded.grade} (${graded.score}/100)`,
-          graded.headline || "Some tokens in this wallet have thin liquidity or high risk."
-        );
-      } else if (!demo) {
-        onNotify?.(
-          "wallet",
-          `Wallet IQ Graded: ${graded.grade} (${graded.score}/100)`,
-          graded.headline || "Portfolio safety & liquidity check complete."
-        );
+  const loadWalletGrade = useCallback(
+    async (address: string) => {
+      const clean = address.trim();
+      if (!clean) {
+        setError("Paste a valid Solana wallet address or connect your wallet.");
+        return;
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not grade wallet");
-    } finally {
-      setLoading(false);
-    }
-  }, [onNotify]);
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(
+          `/api/wallet/grade?address=${encodeURIComponent(clean)}`
+        );
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "Failed to grade wallet");
+        const graded = json as WalletGradeReport;
+        setReport(graded);
+        if (graded.grade === "D" || graded.grade === "C") {
+          onNotify?.(
+            "safety",
+            `Wallet Safety Warning: Grade ${graded.grade} (${graded.score}/100)`,
+            graded.headline ||
+              "Some tokens in this wallet have thin liquidity or high risk."
+          );
+        } else {
+          onNotify?.(
+            "wallet",
+            `Wallet IQ Graded: ${graded.grade} (${graded.score}/100)`,
+            graded.headline || "Portfolio safety & liquidity check complete."
+          );
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not grade wallet");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onNotify]
+  );
 
   useEffect(() => {
     if (publicKey) {
-      loadWalletGrade(false, publicKey.toBase58());
+      const addr = publicKey.toBase58();
+      setAddressInput(addr);
+      loadWalletGrade(addr);
     }
   }, [publicKey, loadWalletGrade]);
 
@@ -76,26 +89,64 @@ export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
               Wallet IQ Companion
             </h1>
             <p className="mt-0.5 text-sm text-slate-600">
-              See your Solana portfolio&apos;s plain-English liquidity &amp; safety grade in one glance.
+              Grade your real Solana wallet&apos;s liquidity &amp; safety in one
+              glance — 100% live onchain data.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => loadWalletGrade(true)}
-            disabled={loading}
-            className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-extrabold disabled:opacity-50"
-          >
-            <Sparkles className="size-4" />
-            {loading ? "Grading…" : "Try Sample Wallet"}
-          </button>
+          {publicKey ? (
+            <button
+              type="button"
+              onClick={() => loadWalletGrade(publicKey.toBase58())}
+              disabled={loading}
+              className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-extrabold disabled:opacity-50"
+            >
+              <RefreshCw className="size-4" />
+              {loading ? "Grading…" : "Refresh My Wallet"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setWalletModalVisible(true)}
+              className="tq-btn-green inline-flex shrink-0 items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-extrabold"
+            >
+              <WalletIcon className="size-4" />
+              Connect My Wallet
+            </button>
+          )}
         </div>
 
+        {/* Inspect Any Real Solana Address */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadWalletGrade(addressInput);
+          }}
+          className="mt-4 flex flex-col gap-2 sm:flex-row"
+        >
+          <input
+            type="text"
+            value={addressInput}
+            onChange={(e) => setAddressInput(e.target.value)}
+            placeholder="Or paste any public Solana wallet address to grade live…"
+            className="flex-1 rounded-xl border-2 border-[#D7E7DC] bg-[#F4FAF6] px-3.5 py-2 text-xs font-mono font-semibold text-[#19412D] outline-none focus:border-[#4BCC00] focus:bg-white"
+          />
+          <button
+            type="submit"
+            disabled={loading || !addressInput.trim()}
+            className="tq-btn-dark inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold disabled:opacity-50"
+          >
+            <Search className="size-3.5" />
+            {loading ? "Grading…" : "Grade Address"}
+          </button>
+        </form>
+
         {!publicKey && !report && (
-          <div className="mt-4 flex items-center gap-2.5 rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
-            <WalletIcon className="size-4 shrink-0 text-slate-400" />
+          <div className="mt-3 flex items-center gap-2.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+            <WalletIcon className="size-4 shrink-0 text-[#2F8500]" />
             <span>
-              Connect your Phantom or Solflare wallet in the top bar to grade your real holdings, or click{" "}
-              <strong>Try Sample Wallet</strong> to preview it instantly.
+              Connect Phantom/Solflare above or paste any Solana public address
+              to inspect real mainnet holdings with live CoinGecko liquidity
+              grades.
             </span>
           </div>
         )}
