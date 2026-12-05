@@ -234,6 +234,13 @@ export function PlayView({
       ? incomingDuel?.timerSeconds ?? hostedRoom?.timerSeconds ?? duelTimer
       : challenge?.timeLimitSeconds ?? null;
 
+  // In 1v1 Duel host mode, do NOT start the countdown until the invited friend accepts!
+  const isHostWaitingForAccept =
+    playStyle === "duel" &&
+    !incomingDuel &&
+    (!hostedRoom ||
+      (hostedRoom.status !== "accepted" && hostedRoom.status !== "completed"));
+
   // Sync external duel triggered from the Leaderboard "Challenge" button
   useEffect(() => {
     if (externalDuel) {
@@ -385,7 +392,8 @@ export function PlayView({
       mode: "daily" | "practice" | "duel",
       diff: Difficulty,
       fixedSeed?: string,
-      customTimerSec?: number | null
+      customTimerSec?: number | null,
+      pauseTimer?: boolean
     ) => {
       setLoading(true);
       setError(null);
@@ -428,9 +436,14 @@ export function PlayView({
           setCurrentIdx(nextIdx);
           setRestoredFromLock(true);
           if (!saved.finished && timerSec) {
-            const deadline = saved.roundDeadlineMs ?? Date.now() + timerSec * 1000;
-            setRoundDeadlineMs(deadline);
-            setTimeLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+            if (pauseTimer) {
+              setRoundDeadlineMs(null);
+              setTimeLeft(timerSec);
+            } else {
+              const deadline = saved.roundDeadlineMs ?? Date.now() + timerSec * 1000;
+              setRoundDeadlineMs(deadline);
+              setTimeLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+            }
           } else {
             setRoundDeadlineMs(null);
             setTimeLeft(null);
@@ -441,9 +454,14 @@ export function PlayView({
           setCombo(0);
           setFinished(false);
           if (timerSec) {
-            const deadline = Date.now() + timerSec * 1000;
-            setRoundDeadlineMs(deadline);
-            setTimeLeft(timerSec);
+            if (pauseTimer) {
+              setRoundDeadlineMs(null);
+              setTimeLeft(timerSec);
+            } else {
+              const deadline = Date.now() + timerSec * 1000;
+              setRoundDeadlineMs(deadline);
+              setTimeLeft(timerSec);
+            }
           } else {
             setRoundDeadlineMs(null);
             setTimeLeft(null);
@@ -485,7 +503,8 @@ export function PlayView({
           "duel",
           difficulty,
           hostedRoom?.seed,
-          hostedRoom ? hostedRoom.timerSeconds : duelTimer
+          hostedRoom ? hostedRoom.timerSeconds : duelTimer,
+          true
         );
       }
     } else {
@@ -498,8 +517,31 @@ export function PlayView({
     duelTimer,
     incomingDuel,
     inviteDecision,
-    hostedRoom,
+    hostedRoom?.seed,
+    hostedRoom?.timerSeconds,
     loadChallenge,
+  ]);
+
+  // Start the host's countdown ONLY once the invited friend accepts the 1v1 Duel!
+  useEffect(() => {
+    if (playStyle !== "duel" || incomingDuel || finished || loading) return;
+    if (isHostWaitingForAccept) {
+      setRoundDeadlineMs(null);
+      setTimeLeft(effectiveTimerSeconds);
+    } else if (effectiveTimerSeconds && !revealed && !roundDeadlineMs) {
+      const deadline = Date.now() + effectiveTimerSeconds * 1000;
+      setRoundDeadlineMs(deadline);
+      setTimeLeft(effectiveTimerSeconds);
+    }
+  }, [
+    playStyle,
+    incomingDuel,
+    isHostWaitingForAccept,
+    effectiveTimerSeconds,
+    revealed,
+    finished,
+    loading,
+    roundDeadlineMs,
   ]);
 
   const currentRound: ChallengeRound | undefined =
@@ -512,7 +554,8 @@ export function PlayView({
       revealed ||
       finished ||
       loading ||
-      inviteDecision === "pending"
+      inviteDecision === "pending" ||
+      isHostWaitingForAccept
     ) {
       return;
     }
@@ -552,6 +595,7 @@ export function PlayView({
     finished,
     loading,
     inviteDecision,
+    isHostWaitingForAccept,
     currentRound,
     challenge,
     results,
@@ -725,18 +769,23 @@ export function PlayView({
       setRevealed(false);
       setShowHintToggle(false);
       if (effectiveTimerSeconds) {
-        const deadline = Date.now() + effectiveTimerSeconds * 1000;
-        setRoundDeadlineMs(deadline);
-        setTimeLeft(effectiveTimerSeconds);
-        if (challenge.mode !== "practice") {
-          saveRun({
-            seed: challenge.seed,
-            currentIdx: nextIdx,
-            results,
-            combo,
-            finished: false,
-            roundDeadlineMs: deadline,
-          });
+        if (isHostWaitingForAccept) {
+          setRoundDeadlineMs(null);
+          setTimeLeft(effectiveTimerSeconds);
+        } else {
+          const deadline = Date.now() + effectiveTimerSeconds * 1000;
+          setRoundDeadlineMs(deadline);
+          setTimeLeft(effectiveTimerSeconds);
+          if (challenge.mode !== "practice") {
+            saveRun({
+              seed: challenge.seed,
+              currentIdx: nextIdx,
+              results,
+              combo,
+              finished: false,
+              roundDeadlineMs: deadline,
+            });
+          }
         }
       } else {
         setRoundDeadlineMs(null);
@@ -1740,13 +1789,17 @@ export function PlayView({
           {timeLeft !== null && !revealed && (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-black ${
-                timeLeft <= 5
+                isHostWaitingForAccept
+                  ? "border border-amber-300 bg-amber-50 text-amber-800"
+                  : timeLeft <= 5
                   ? "animate-pulse bg-red-500 text-white"
                   : "bg-[#19412D] text-[#14F195]"
               }`}
             >
               <Clock className="size-3.5" />
-              {timeLeft}s
+              {isHostWaitingForAccept
+                ? `${timeLeft}s · Waiting for accept`
+                : `${timeLeft}s`}
             </span>
           )}
           <span className="inline-flex items-center gap-1 rounded-full border-2 border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-extrabold text-emerald-800">
