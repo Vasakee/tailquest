@@ -1475,22 +1475,39 @@ export function PlayView({
       opponentScore !== null ? totalScore > opponentScore : null;
     const duelTie = opponentScore !== null ? totalScore === opponentScore : false;
 
+    const victoryTitle =
+      totalScore >= 900
+        ? "Perfect Scorer!"
+        : totalScore >= 650
+        ? "Market Sharp!"
+        : totalScore >= 400
+        ? "Solid Run!"
+        : "Nice Warmup!";
+
     return (
-      <div className="mx-auto max-w-xl space-y-5">
+      <div className="mx-auto max-w-xl space-y-5 pt-10">
         <ConfettiBurst active={confettiOn} />
-        <div className="tq-card tq-pop p-6 text-center sm:p-8">
-          <div className="mx-auto flex size-16 items-center justify-center rounded-2xl border-2 border-amber-300 border-b-4 bg-amber-100 text-amber-600">
-            {incomingDuel || hostedRoom ? (
-              <Swords className="size-8" />
-            ) : (
-              <Trophy className="size-8" />
-            )}
+        <div className="tq-card tq-pop relative rounded-[2rem] bg-white px-6 pt-16 pb-7 text-center sm:px-8">
+          {/* Popping 3D Trophy Mascot Avatar */}
+          <div className="absolute -top-14 left-1/2 -translate-x-1/2">
+            <div className="size-28 overflow-hidden rounded-full border-4 border-[#FBBF24] bg-gradient-to-b from-[#FDE047] to-[#F59E0B] shadow-lg ring-4 ring-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/mascots/gecko-trophy.jpg"
+                alt="TailQuest victory mascot"
+                className="size-full object-cover"
+              />
+            </div>
           </div>
-          <p className="mt-4 text-xs font-extrabold tracking-wider text-emerald-700 uppercase">
+
+          <p className="text-xs font-extrabold tracking-wider text-[#2F8500] uppercase">
             {incomingDuel || hostedRoom
               ? `1v1 Duel Complete · ${DIFFICULTY_META[challenge.difficulty].label}`
               : `${soloSubMode === "daily" ? "Daily Quest Locked" : "Practice Run Complete"} · ${DIFFICULTY_META[challenge.difficulty].label}`}
           </p>
+          <h2 className="mt-1 text-2xl font-black tracking-tight text-[#19412D] sm:text-3xl">
+            {victoryTitle}
+          </h2>
 
           {opponentName && opponentScore !== null ? (
             <div className="mt-3 rounded-2xl border-2 border-[#19412D] bg-[#19412D] p-4 text-white">
@@ -1511,12 +1528,12 @@ export function PlayView({
             </div>
           ) : (
             <div className="mt-2">
-              <h2 className="text-5xl font-black tracking-tight text-slate-900">
+              <p className="text-4xl font-black tracking-tight text-slate-900 sm:text-5xl">
                 {totalScore}{" "}
-                <span className="text-xl font-bold text-slate-400">/ 1,000</span>
-              </h2>
-              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-emerald-800">
-                +{totalScore} XP Earned!
+                <span className="text-lg font-bold text-slate-400">/ 1,000</span>
+              </p>
+              <span className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-[#FEF3C7] px-4 py-1 text-xs font-black text-[#92400E]">
+                🪙 +{totalScore} XP Coins Earned
               </span>
             </div>
           )}

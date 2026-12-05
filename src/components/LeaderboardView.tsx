@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ArrowRight,
+  Crown,
   Flame,
   Gamepad2,
   RefreshCw,
@@ -96,66 +97,149 @@ export function LeaderboardView({
         </div>
       </div>
 
-      {/* Top 3 Podium */}
-      {!loading && top3.length >= 3 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {top3.map((player, idx) => {
-            const rank = getRankFromXp(player.totalPoints);
-            const medals = ["🥇 #1", "🥈 #2", "🥉 #3"];
-            const isFirst = idx === 0;
-            return (
-              <div
-                key={player.id}
-                className={`tq-card flex flex-col justify-between p-4 ${
-                  isFirst ? "border-[#4BCC00] bg-[#F4FAF6]" : ""
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="rounded-lg bg-[#19412D] px-2.5 py-0.5 text-xs font-black text-[#14F195]">
-                      {medals[idx]}
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-700">
-                      <Flame className="size-3.5 fill-amber-500 text-amber-500" />
-                      {player.streak}d
-                    </span>
+      {/* Elevated 3D Gradient Crown Podium */}
+      {!loading && entries.length > 0 && (
+        <div className="overflow-hidden rounded-[2rem] border-2 border-[#D7E7DC] border-b-4 bg-gradient-to-b from-[#FAF8F2] via-[#F4FAF6] to-[#E6F4EA] px-4 pt-6 pb-0 shadow-sm sm:px-8">
+          <div className="grid grid-cols-3 items-end gap-2 sm:gap-5">
+            {/* #2 Podium (Left) */}
+            {(() => {
+              const p2 = entries[1];
+              return (
+                <div className="flex flex-col items-center">
+                  <div className="relative">
+                    <div className="size-14 overflow-hidden rounded-full border-3 border-[#38BDF8] bg-[#E0F2FE] shadow-sm sm:size-16">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/mascots/gecko-duel.jpg"
+                        alt="Rank 2 avatar"
+                        className="size-full object-cover"
+                      />
+                    </div>
                   </div>
+                  <p className="mt-2 max-w-full truncate text-xs font-black text-[#19412D] sm:text-sm">
+                    {p2 ? p2.name : "Open Spot"}
+                  </p>
+                  <span className="mt-0.5 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-extrabold text-slate-600 shadow-2xs">
+                    {p2 ? `${p2.totalPoints.toLocaleString()} pts` : "Claim #2"}
+                  </span>
+                  <div className="mt-3 flex h-24 w-full flex-col items-center justify-between rounded-t-2xl bg-gradient-to-b from-[#60A5FA] via-[#93C5FD] to-[#DBEAFE] px-2 pt-3 pb-2.5 text-white shadow-inner sm:h-28">
+                    <span className="text-2xl font-black drop-shadow-xs sm:text-3xl">
+                      2
+                    </span>
+                    {p2 ? (
+                      <button
+                        type="button"
+                        onClick={() => onChallengePlayer(p2)}
+                        className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-black text-[#19412D] transition hover:bg-white"
+                      >
+                        1v1
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onStartPlay}
+                        className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-black text-[#19412D]"
+                      >
+                        Play
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
-                  <div className="mt-3 flex items-center gap-1.5">
-                    <p className="truncate text-base font-black text-[#19412D]">
-                      {player.name}
-                    </p>
-                    {player.verifiedOnChain && (
-                      <span title="Score verified on Solana">
-                        <ShieldCheck className="size-4 shrink-0 text-[#2F8500]" />
+            {/* #1 Podium (Center, Tallest with Floating Crown) */}
+            {(() => {
+              const p1 = entries[0];
+              return (
+                <div className="flex flex-col items-center">
+                  <Crown className="tq-float mb-1 size-7 fill-[#FBBF24] text-[#D97706] drop-shadow-xs sm:size-8" />
+                  <div className="relative">
+                    <div className="size-16 overflow-hidden rounded-full border-4 border-[#4BCC00] bg-[#FEF3C7] shadow-md sm:size-20">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/mascots/gecko-trophy.jpg"
+                        alt="Rank 1 champion avatar"
+                        className="size-full object-cover"
+                      />
+                    </div>
+                    {p1.verifiedOnChain && (
+                      <span
+                        title="On-Chain Verified"
+                        className="absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full bg-[#4BCC00] text-[#0E281A] ring-2 ring-white"
+                      >
+                        <ShieldCheck className="size-3.5" />
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] font-bold text-slate-500">
-                    Lv.{rank.level} {rank.title} ·{" "}
-                    <span className="capitalize">{player.difficulty}</span>
+                  <p className="mt-2 max-w-full truncate text-xs font-black text-[#19412D] sm:text-base">
+                    {p1.name}
                   </p>
-
-                  <p className="mt-3 text-2xl font-black text-[#19412D]">
-                    {player.totalPoints.toLocaleString()}{" "}
-                    <span className="text-xs font-bold text-slate-400">pts</span>
-                  </p>
-                  <p className="text-[11px] font-semibold text-slate-500">
-                    Best run: {player.score}/1,000
-                  </p>
+                  <span className="mt-0.5 rounded-full bg-[#19412D] px-2.5 py-0.5 text-[10px] font-extrabold text-[#14F195] shadow-2xs sm:text-xs">
+                    {p1.totalPoints.toLocaleString()} pts
+                  </span>
+                  <div className="mt-3 flex h-32 w-full flex-col items-center justify-between rounded-t-2xl bg-gradient-to-b from-[#4BCC00] via-[#22C55E] to-[#DCFCE7] px-2 pt-3.5 pb-3 text-white shadow-inner sm:h-40">
+                    <span className="text-3xl font-black drop-shadow-xs sm:text-4xl">
+                      1
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChallengePlayer(p1)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#19412D] px-3 py-1 text-[10px] font-black text-[#14F195] transition hover:bg-[#0E281A] sm:text-[11px]"
+                    >
+                      <Swords className="size-3" />
+                      Duel #1
+                    </button>
+                  </div>
                 </div>
+              );
+            })()}
 
-                <button
-                  type="button"
-                  onClick={() => onChallengePlayer(player)}
-                  className="tq-btn-indigo mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold"
-                >
-                  <Swords className="size-3.5" />
-                  Challenge to 1v1
-                </button>
-              </div>
-            );
-          })}
+            {/* #3 Podium (Right) */}
+            {(() => {
+              const p3 = entries[2];
+              return (
+                <div className="flex flex-col items-center">
+                  <div className="relative">
+                    <div className="size-14 overflow-hidden rounded-full border-3 border-[#F59E0B] bg-[#FEF3C7] shadow-sm sm:size-16">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/mascots/gecko-think.jpg"
+                        alt="Rank 3 avatar"
+                        className="size-full object-cover"
+                      />
+                    </div>
+                  </div>
+                  <p className="mt-2 max-w-full truncate text-xs font-black text-[#19412D] sm:text-sm">
+                    {p3 ? p3.name : "Open Spot"}
+                  </p>
+                  <span className="mt-0.5 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-extrabold text-slate-600 shadow-2xs">
+                    {p3 ? `${p3.totalPoints.toLocaleString()} pts` : "Claim #3"}
+                  </span>
+                  <div className="mt-3 flex h-20 w-full flex-col items-center justify-between rounded-t-2xl bg-gradient-to-b from-[#FBBF24] via-[#FCD34D] to-[#FEF3C7] px-2 pt-2.5 pb-2 text-[#19412D] shadow-inner sm:h-24">
+                    <span className="text-2xl font-black sm:text-3xl">3</span>
+                    {p3 ? (
+                      <button
+                        type="button"
+                        onClick={() => onChallengePlayer(p3)}
+                        className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-black text-[#19412D] transition hover:bg-white"
+                      >
+                        1v1
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onStartPlay}
+                        className="rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-black text-[#19412D]"
+                      >
+                        Play
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
 
