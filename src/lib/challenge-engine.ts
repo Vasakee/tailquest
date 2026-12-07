@@ -81,19 +81,53 @@ const COINGECKO_TO_SOLANA_MINT: Record<string, string> = {
   helium: "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux",
   "render-token": "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
   dogwifcoin: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+  raydium: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+  orca: "orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE",
+  "drift-protocol": "DriFtupJYLTosbwoN8koMbEYSx54aFAVLddWsbksjwg7",
+  kamino: "KMNo3nJsBXfcpJTVhZcXLW7RmTwTt4GVFE7suUBo9sS",
+  wormhole: "85VBFQZC9TZkfaptBWjvUw7YbZjy52A6mjtPGjstQAmQ",
+  popcat: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr",
+  "cat-in-a-dogs-world": "MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5",
+  "pudgy-penguins": "2zMMhcVQEXDtdE4vsFS7S7D5oUodfJHE8vd1gnBouauv",
+  "marinade-staked-sol": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+  "jito-staked-sol": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
 };
 
 const FEATURED_COIN_IDS = [
+  // Core Solana ecosystem & liquid staking
   "solana",
-  "pax-gold",
-  "ondo-finance",
-  "bonk",
   "jupiter-exchange-solana",
   "jito-governance-token",
   "pyth-network",
+  "raydium",
+  "orca",
+  "drift-protocol",
+  "kamino",
+  "wormhole",
   "helium",
   "render-token",
+  "marinade-staked-sol",
+  "jito-staked-sol",
+  // Solana memecoins & culture
+  "bonk",
   "dogwifcoin",
+  "popcat",
+  "cat-in-a-dogs-world",
+  "pudgy-penguins",
+  // Tokenized RWAs & Gold
+  "pax-gold",
+  "tether-gold",
+  "ondo-finance",
+  // Major benchmarks & DeFi
+  "bitcoin",
+  "ethereum",
+  "chainlink",
+  "sui",
+  "aave",
+  "uniswap",
+  "pendle",
+  "ethena",
+  "arbitrum",
 ];
 
 function hashSeed(seed: string): number {
