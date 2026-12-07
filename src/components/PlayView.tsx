@@ -1787,6 +1787,57 @@ export function PlayView({
     difficulty === "beginner" ||
     (difficulty === "intermediate" && showHintToggle);
 
+  // Personalized explanation for the exact option(s) the player chose (right or wrong!)
+  const choiceExplanation = (() => {
+    if (!revealed || !lastResult) return null;
+    if (currentRound.type === "beat-sol") {
+      const picks = currentRound.options.filter((o) =>
+        selectedBasket.includes(o.id)
+      );
+      if (picks.length === 0) {
+        return "Time ran out before your basket was locked. Diversifying across coins with strong 24h momentum helps beat SOL.";
+      }
+      const breakdown = picks
+        .map(
+          (p) =>
+            `${p.label} (${p.metricDisplay ?? `${(p.metricValue ?? 0).toFixed(1)}%`})`
+        )
+        .join(", ");
+      return lastResult.status === "win"
+        ? `Your picks — ${breakdown} — averaged ${basketAvgReturn >= 0 ? "+" : ""}${basketAvgReturn.toFixed(2)}%, beating SOL's benchmark.`
+        : `Your picks — ${breakdown} — averaged ${basketAvgReturn >= 0 ? "+" : ""}${basketAvgReturn.toFixed(2)}%. One or more laggards pulled your basket average down.`;
+    }
+
+    const pickedOpt = currentRound.options.find((o) => o.id === selectedId);
+    const correctOpt = currentRound.options.find(
+      (o) => o.id === currentRound.correctOptionId
+    );
+    if (!pickedOpt) {
+      return correctOpt
+        ? `No pick was locked before the timer ended. The winning choice was ${correctOpt.label}${correctOpt.metricDisplay ? ` (${correctOpt.metricDisplay})` : ""}.`
+        : null;
+    }
+
+    const isRight = pickedOpt.id === currentRound.correctOptionId;
+    if (currentRound.type === "rug-or-real") {
+      return isRight
+        ? `You chose ${pickedOpt.label}${pickedOpt.metricDisplay ? ` (${pickedOpt.metricDisplay})` : ""}, which had the deepest, healthiest on-chain pool — much safer against rug pulls and heavy slippage.`
+        : `You chose ${pickedOpt.label}${pickedOpt.metricDisplay ? ` (${pickedOpt.metricDisplay})` : ""}, which had thinner liquidity or higher risk than ${correctOpt?.label ?? "the safer pool"}${correctOpt?.metricDisplay ? ` (${correctOpt.metricDisplay})` : ""}.`;
+    }
+    if (currentRound.type === "chart-detective") {
+      const coinLabel =
+        currentRound.hiddenAssetSymbol ||
+        currentRound.hiddenAssetName ||
+        "this coin";
+      return isRight
+        ? `You picked "${pickedOpt.label}" — spot on! ${coinLabel} followed that exact trajectory in the second half of the 7-day CoinGecko chart.`
+        : `You picked "${pickedOpt.label}", but ${coinLabel} actually finished "${correctOpt?.label ?? "differently"}" once the rest of the 7-day chart played out.`;
+    }
+    return isRight
+      ? `You chose ${pickedOpt.label}${pickedOpt.metricDisplay ? ` (${pickedOpt.metricDisplay})` : ""}, which outperformed the other live options over the last 24 hours.`
+      : `You chose ${pickedOpt.label}${pickedOpt.metricDisplay ? ` (${pickedOpt.metricDisplay})` : ""}, while ${correctOpt?.label ?? "the winner"} led at ${correctOpt?.metricDisplay ?? "a higher 24h return"}.`;
+  })();
+
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <ConfettiBurst active={confettiOn} />
@@ -2165,7 +2216,30 @@ export function PlayView({
                   {currentRound.revealDetail}
                 </p>
 
-                <div className="mt-3 rounded-xl border-2 border-slate-200/80 bg-white px-3 py-2 text-xs text-slate-700">
+                {choiceExplanation && (
+                  <div
+                    className={`mt-2.5 rounded-xl border-2 px-3 py-2 text-xs leading-relaxed ${
+                      lastResult.status === "win"
+                        ? "border-emerald-200 bg-white text-emerald-950"
+                        : "border-amber-200 bg-white text-slate-800"
+                    }`}
+                  >
+                    <strong
+                      className={
+                        lastResult.status === "win"
+                          ? "text-[#2F8500]"
+                          : "text-amber-700"
+                      }
+                    >
+                      {lastResult.status === "win"
+                        ? "✓ Why your pick was right:"
+                        : "✗ Why your pick missed:"}
+                    </strong>{" "}
+                    {choiceExplanation}
+                  </div>
+                )}
+
+                <div className="mt-2.5 rounded-xl border-2 border-slate-200/80 bg-white px-3 py-2 text-xs text-slate-700">
                   <strong className="text-emerald-700">💡 Takeaway:</strong>{" "}
                   {currentRound.beginnerTakeaway}
                 </div>
