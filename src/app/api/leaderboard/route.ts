@@ -182,15 +182,16 @@ export async function GET(req: NextRequest) {
 }
 
 const GENERIC_NAMES = new Set(["player", "guest", "anon", "anongecko"]);
+const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const rawName = String(body?.name ?? "").trim().slice(0, 24);
-    const wallet =
-      typeof body?.wallet === "string" && body.wallet.length >= 8
-        ? `${body.wallet.slice(0, 4)}...${body.wallet.slice(-4)}`
-        : null;
+    const rawWallet = typeof body?.wallet === "string" ? body.wallet.trim() : "";
+    const wallet = BASE58_RE.test(rawWallet)
+      ? `${rawWallet.slice(0, 4)}...${rawWallet.slice(-4)}`
+      : null;
 
     const hasExplicitName =
       rawName.length >= 2 && !GENERIC_NAMES.has(rawName.toLowerCase());
@@ -214,8 +215,21 @@ export async function POST(req: NextRequest) {
         ? "intermediate"
         : "beginner";
     const seed = String(body?.seed ?? `${today()}-${difficulty}`).slice(0, 64);
+
+    // Block Practice runs from farming infinite leaderboard points
+    if (seed.toLowerCase().startsWith("practice")) {
+      return NextResponse.json(
+        {
+          error:
+            "Practice runs are for training only. Play Solo Daily or a 1v1 Duel to post to the Global Leaderboard.",
+        },
+        { status: 400 }
+      );
+    }
+
     const streak = Math.max(0, Math.min(365, Math.round(Number(body?.streak ?? 1))));
-    const verifiedOnChain = Boolean(body?.verifiedOnChain);
+    // Never trust client-supplied verifiedOnChain; true verified entries come strictly from Solana Devnet PDAs in GET
+    const verifiedOnChain = false;
 
     const dedupeKey = `${name.toLowerCase()}::${seed}`;
     if (await hasPostedSeed(dedupeKey)) {

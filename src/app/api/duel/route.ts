@@ -179,19 +179,29 @@ export async function PATCH(req: NextRequest) {
     const now = new Date().toISOString();
 
     if (action === "accept") {
+      if (room.status !== "pending") {
+        return NextResponse.json(
+          { error: `Duel invite is already ${room.status}` },
+          { status: 409 }
+        );
+      }
       const guestName =
         String(body?.guestName ?? "Challenger").trim().slice(0, 20) ||
         "Challenger";
       room.guestName = guestName;
-      if (room.status === "pending") {
-        room.status = "accepted";
-      }
+      room.status = "accepted";
       room.updatedAt = now;
       await writeRoom(room);
       return NextResponse.json({ room });
     }
 
     if (action === "decline") {
+      if (room.status !== "pending") {
+        return NextResponse.json(
+          { error: `Cannot decline a duel that is already ${room.status}` },
+          { status: 409 }
+        );
+      }
       const guestName =
         String(body?.guestName ?? "Your friend").trim().slice(0, 20) ||
         "Your friend";
@@ -203,6 +213,12 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "submit_score") {
+      if (room.status === "declined") {
+        return NextResponse.json(
+          { error: "Cannot submit score for a declined duel" },
+          { status: 409 }
+        );
+      }
       const role = body?.role === "host" ? "host" : "guest";
       const score = Math.max(
         0,
@@ -212,7 +228,7 @@ export async function PATCH(req: NextRequest) {
         if (room.hostScore === null) room.hostScore = score;
       } else {
         if (room.guestScore === null) room.guestScore = score;
-        if (body?.guestName) {
+        if (!room.guestName && body?.guestName) {
           room.guestName = String(body.guestName).trim().slice(0, 20);
         }
       }

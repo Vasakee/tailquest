@@ -1,214 +1,93 @@
-# TailQuest — Daily Solana Long-Tail Market Game & Wallet Companion
+# TailQuest — 60-Second Solana & Long-Tail Market Game
 
-> **Long Tail: A CoinGecko API Hackathon on Solana (Consumer Apps Track)**  
-> Learn crypto markets in **60 seconds a day** — zero jargon, zero money risked, powered by live **CoinGecko API** data and **Solana**.
-
----
-
-## Overview
-
-Most everyday users bounce off crypto because ten-tab analytics terminals are overwhelming, and long-tail Solana tokens carry hidden liquidity and security risks.
-
-**TailQuest** turns live market intelligence into an addictive, Duolingo-inspired daily game with real Solana wallet utilities woven seamlessly underneath:
-- **Play (No wallet required):** Answer **5 shuffled rounds** generated from real CoinGecko market, category, RWA, and Solana onchain pool data across **Beginner**, **Intermediate**, and timed **Advanced** levels — **Solo** or in **1v1 Friend Duels**.
-- **Inspect (Token X-Ray):** Tap any token from the game (or paste any Solana mint address) for a plain-English **Safe / Caution / High Risk** verdict across 4 human-readable cards + raw CoinGecko data toggle + safety-gated **Jupiter swap**.
-- **Grade (Wallet IQ Companion):** Connect Phantom/Solflare — or click **Try Sample Wallet** — to grade your portfolio's liquidity safety (`A+` to `D`) in one glance.
-- **Compete & Earn (Real Leaderboard + Rewards Shop):** Only real players and Solana-verified on-chain scores appear on the board. Spend earned XP on **50/50 Lifelines**, **Streak Freeze Shields**, and **Leaderboard Flair Badges**, while top Solana-verified players qualify for **Season Trophies** and **weekly sponsored USDC skill pools** ($0 risked).
+> **Live App:** [https://tailquest-umber.vercel.app](https://tailquest-umber.vercel.app)  
+> **Hackathon Track:** Consumer Apps — *Long Tail: A CoinGecko API Hackathon on Solana*  
+> **On-Chain Anchor Program (Solana Devnet):** [`9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V`](https://solscan.io/account/9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V?cluster=devnet)  
+> **Deploy Transaction:** [`5MrTFXL…G95k6`](https://solscan.io/tx/5MrTFXLmhU2WU7KuYFXzwA3cCqKqHF8iTyTCSfMomW7EXBFbDZPKG8fUCREbLBbY884zqst22y1crGyPtwG95k6?cluster=devnet)  
+> **Market & On-Chain Data:** Powered by **CoinGecko Analyst API**
 
 ---
 
-## Screenshots
+## Why TailQuest?
 
-| Animated Welcome & Guided Navigation | Live 5-Round Daily Challenge |
-| :---: | :---: |
-| ![TailQuest Home](docs/screenshots/01-home.png) | ![TailQuest Live Play](docs/screenshots/02-play.png) |
+90% of crypto newcomers bounce off 10-tab trading terminals or lose money to illiquid long-tail traps. **TailQuest** turns live CoinGecko Solana market & on-chain pool data into a **60-second daily game** anyone can play with zero money risked:
 
-| XP Rewards Shop & Real-Time Alerts | Plain-English Token X-Ray & Jupiter Swap |
-| :---: | :---: |
-| ![TailQuest Rewards Shop](docs/screenshots/03-rewards.png) | ![TailQuest Token X-Ray](docs/screenshots/04-xray.png) |
-
----
-
-## Core Features
-
-### 1. The 5-Round Daily Market Game (`Play`)
-Every challenge deterministically shuffles both round order and answer choices using live CoinGecko data:
-1. **Spot the Survivor (Rug or Real):** Compare two live Solana DEX pools using plain-English clues (*Money in the pool*, *How long it's existed*, *24h Trading Activity*, *Buyers vs Sellers*).
-2. **Long-Tail Showdown:** Compare real-world tokenized assets (such as PAX Gold & Ondo) against Solana ecosystem tokens over 7 days.
-3. **Sector Sprint:** Identify which crypto category led the last 24 hours.
-4. **Chart Detective:** Predict how an anonymized real 7-day price chart finished after the cutoff.
-5. **Beat SOL Basket:** Build a pretend 3-coin (or 4-coin on Advanced) mini-portfolio and test if it beats holding 100% SOL.
-
-- **3 Difficulty Levels:**
-  - **Beginner:** Helpful hints always visible, 3-choice Sector Sprint, wider chart preview, no timer.
-  - **Intermediate:** Optional *"Need a hint?"* toggle, 4-choice Sector Sprint, tighter chart cutoff.
-  - **Advanced:** **20-second countdown timer** per round, no hints, tighter Solana-vs-Solana matchups, 4-coin basket.
-- **Game Modes:** **Solo Daily** (same seed worldwide each day), **Unlimited Practice** (fresh shuffle every run), and **1v1 Friend Duels** (shareable invite link `?duel=...` where both players compete on the exact same 5 shuffled questions).
-- **Beginner Takeaways:** Every round reveal includes a crisp 1-sentence lesson so newcomers build real market intuition.
-
-### 2. XP Rewards Shop & Real-Time Notifications
-- **In-Game Power-Ups:** Spend earned XP on **50/50 Lifelines** (usable live inside 3+ option rounds), **Streak Freeze Shields**, and equippable **Leaderboard Flair Badges** (`Rug Dodger`, `Speed Demon`, `Whale Spotter`).
-- **Real-World Perks:** Top 10 weekly players with Solana-verified scores qualify for Season Trophy badges, weekly sponsored USDC skill pools ($0 entry fee), and fee-free swaps as they rank up.
-- **Live Alert Center:** Instant toast notifications and a navbar notification bell (`🔔`) track level-ups, reward unlocks, 1v1 duel launches, and live leaderboard challengers.
-
-### 3. Global Leaderboard (`Ranks`)
-- **100% Real Players Only:** No seeded bots or fabricated entries — merges live on-chain Solana Devnet `PlayerProfile` PDAs with real player score submissions.
-- **1-Click Challenge:** Click **Challenge** on any ranked player to immediately play a 1v1 Duel against their exact 5-question seed and score.
-
-### 4. Plain-English Token X-Ray & 1-Click Safe Swap (`X-Ray`)
-- Evaluates any Solana token across 4 plain-English cards (*Can I trade this easily?*, *How old is this market?*, *Creator & whale risk?*, *Buying vs. selling right now?*) into a clear **Safe / Caution / High Risk** verdict.
-- Includes a **Show raw data** toggle for full transparency and a safety-gated **Jupiter Swap** widget (`SOL → Token`) that locks high-risk tokens by default.
-
-### 5. Wallet IQ Companion (`Wallet`)
-- Scans a connected Solana wallet (or 1-click **Sample Wallet**) via Solana RPC and CoinGecko batch pricing to compute a portfolio safety grade (`A+` to `D`) with click-through to Token X-Ray for every holding.
+- **Learn by playing:** 5 freshly shuffled live-market rounds every day (*Rug or Real*, *Higher or Lower*, *Sector Sprint*, *Chart Detective*, and *Beat SOL*).
+- **Real-time 1v1 Friend Duels:** Short `/d/CODE` invite links, custom per-round timers (`Off | 15s | 20s | 30s`), an opponent **Accept / Decline** gate, a timer that stays paused until your friend accepts, and live host alerts.
+- **Plain-English Token X-Ray & 1-Click Jupiter Swaps:** Translates raw CoinGecko pool liquidity, age, top-10 whale concentration, and 24h buy/sell pressure into 4 plain-English safety answers before swapping via Jupiter.
+- **100% Real Per-User Wallet IQ:** Connect Phantom/Solflare or paste any public Solana address to grade real mainnet holdings using Helius RPC + live CoinGecko liquidity metrics (zero synthetic/sample data).
+- **Verifiable On-Chain Trophies (Solana Devnet):** Players commit their scores to deterministic `PlayerProfile` PDAs via our deployed Rust Anchor program (`tailquest_scores`), earning the green **On-Chain Verified** badge on the 3D Crown Podium Leaderboard.
 
 ---
 
-## How CoinGecko API Is Used
+## Product Screenshots
 
-All CoinGecko API requests run **server-side** through Next.js Route Handlers (`src/lib/coingecko.ts`) using the `x-cg-pro-api-key` header and in-memory TTL caching so API keys are never exposed to the browser.
+### 1. 3D Mascot Bento Onboarding Hero
+![TailQuest 3D Mascot Bento Hero](docs/screenshots/01-home-bento.png)
 
-| Feature | CoinGecko Endpoint | Data Used | Cache TTL |
-| :--- | :--- | :--- | :--- |
-| **Round 1: Spot the Survivor** | `GET /onchain/networks/solana/trending_pools` & `/new_pools` | Live Solana pool liquidity, age, 24h volume, and 24h buys/sells | `120s` |
-| **Token X-Ray Security & Holders** | `GET /onchain/networks/solana/tokens/{address}/info` | Token metadata, mint/freeze authorities, top-10 holder concentration | `300s` |
-| **Token X-Ray Liquidity & Trades** | `GET /onchain/networks/solana/tokens/{address}/pools` | Top DEX pool reserves, pool creation date, 24h buy/sell pressure | `60s` |
-| **Token X-Ray Price Trend** | `GET /onchain/networks/solana/pools/{pool}/ohlcv/day` | Daily OHLCV candles for sparkline rendering | `300s` |
-| **Wallet IQ Batch Pricing** | `GET /onchain/simple/networks/solana/token_price/{addresses}` | Batch live USD prices and 24h changes for SPL wallet holdings | `30s` |
-| **Showdowns, Charts & Baskets** | `GET /coins/markets?sparkline=true&price_change_percentage=24h,7d` | 7-day returns and sparklines for Solana ecosystem & tokenized RWA assets | `120s` |
-| **Sector Sprint** | `GET /coins/categories` | 24h category market cap changes for sector rotation | `300s` |
+### 2. Live Gameplay & Short `/d/CODE` 1v1 Friend Duels
+![TailQuest Live Gameplay & 1v1 Duel](docs/screenshots/02-play-duel.png)
 
-*Market & onchain data is attributed to **CoinGecko API** across game reveals, Token X-Ray, Wallet IQ, and the global footer.*
+### 3. Plain-English Token X-Ray & 1-Click Safe Jupiter Swap
+![TailQuest Token X-Ray Scanner](docs/screenshots/03-xray-scanner.png)
+
+### 4. 100% Real Per-User Wallet IQ Companion
+![TailQuest Wallet IQ Companion](docs/screenshots/04-wallet-iq.png)
 
 ---
 
-## How Solana Is Used
+## Deep CoinGecko Analyst API Integration
 
-1. **Custom Anchor Rust Program (`anchor/programs/tailquest_scores/src/lib.rs`):**
-   - **Deployed Live on Solana Devnet**
-   - **Program ID:** `9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V`
-   - **Deploy Transaction:** [View on Solscan Devnet](https://solscan.io/tx/5MrTFXLmhU2WU7KuYFXzwA3cCqKqHF8iTyTCSfMomW7EXBFbDZPKG8fUCREbLBbY884zqst22y1crGyPtwG95k6?cluster=devnet)
-   - **Instruction:** `record_score(nickname, score, difficulty)` initializes or updates a player's `PlayerProfile` PDA (`seeds = [b"profile", authority]`), storing `best_score`, `total_points`, `games_played`, and a Solana `Clock`-verified daily `streak`, while emitting a `ScoreRecorded` event.
-   - **Live Leaderboard Sync:** `/api/leaderboard` decodes all on-chain `PlayerProfile` PDAs via `getProgramAccounts` and displays them with verified on-chain badges.
-2. **Solana Wallet Adapter & RPC:** Phantom and Solflare wallet connection (`@solana/wallet-adapter-react`) plus `@solana/web3.js` SPL token balance scanning.
-3. **Jupiter Swap API (`/api/swap`):** Quotes and builds versioned swap transactions (`SOL → Token`) gated by the Token X-Ray safety engine.
-4. **Solana Actions / Blinks (`/actions.json` & `/api/actions/play`):** CORS-enabled Solana Actions endpoints that unfurl today's daily showdown as a playable Blink on X and `dial.to`.
+TailQuest uses **7 distinct CoinGecko Pro / On-Chain endpoints** (server-side only via `src/lib/coingecko.ts`, never exposing `COINGECKO_API_KEY` to the browser):
 
----
-
-## Architecture
-
-```mermaid
-flowchart LR
-    subgraph Client ["TailQuest Web & Mobile App"]
-        Home["Welcome & Nav"]
-        Play["5-Round Game + 1v1 Duels"]
-        Ranks["Real Leaderboard"]
-        XRay["Token X-Ray + Safe Swap"]
-        Wallet["Wallet IQ Companion"]
-    end
-
-    subgraph Server ["Next.js API Routes (Server-Side)"]
-        CG["CoinGecko Analyst Client + Cache"]
-        CE["Shuffled Challenge Engine"]
-        SE["Plain-English Safety Engine"]
-        JUP["Jupiter Swap Builder"]
-        BL["Solana Actions / Blinks"]
-    end
-
-    subgraph External ["External & On-Chain"]
-        CGAPI["CoinGecko Analyst API"]
-        SOL["Solana Devnet Anchor Program\n(9nrVKk...Jh3V)"]
-        RPC["Solana Mainnet RPC (Helius)"]
-        JUPAPI["Jupiter Aggregator"]
-    end
-
-    Play --> CE --> CG --> CGAPI
-    XRay --> SE --> CG
-    XRay --> JUP --> JUPAPI
-    Wallet --> RPC
-    Wallet --> SE
-    Play --> SOL
-    Ranks --> SOL
-    BL --> CE
-```
-
-### Repository Structure
-```text
-tailquest/
-├── anchor/
-│   ├── Anchor.toml
-│   └── programs/tailquest_scores/src/lib.rs   # Rust Anchor program (PlayerProfile PDA)
-├── docs/screenshots/                          # 1080p app screenshots
-├── public/icon.svg                            # App & Solana Blink icon
-├── src/
-│   ├── app/
-│   │   ├── actions.json/route.ts              # Solana Actions manifest
-│   │   └── api/
-│   │       ├── actions/play/route.ts          # Playable Solana Blink endpoint
-│   │       ├── challenge/route.ts             # Daily / Practice / Duel generator
-│   │       ├── leaderboard/route.ts           # Real + on-chain PDA leaderboard
-│   │       ├── swap/route.ts                  # Jupiter quote & swap builder
-│   │       ├── wallet/grade/route.ts          # Solana wallet scanner & grader
-│   │       └── xray/route.ts                  # Plain-English token safety check
-│   ├── components/                            # PlayView, XRayView, WalletView, LeaderboardView, RewardsModal, WelcomeHero, NotificationCenter
-│   └── lib/                                   # coingecko.ts, challenge-engine.ts, safety-engine.ts, solana-program.ts, game-fx.ts
-├── .env.example
-└── README.md
-```
+| CoinGecko Endpoint | Used In | Purpose |
+| --- | --- | --- |
+| `/onchain/networks/solana/trending_pools` | Daily/Duel Engine (`Rug or Real`) | Live liquid Solana pools for real-time market trivia |
+| `/onchain/networks/solana/new_pools` | Daily/Duel Engine (`Rug or Real`) | Freshly launched long-tail pools to teach liquidity & rug detection |
+| `/onchain/networks/solana/tokens/{mint}/info` | Token X-Ray & Wallet IQ | Token metadata, holder concentration, and safety signals |
+| `/onchain/networks/solana/tokens/{mint}/pools` | Token X-Ray & Wallet IQ | Deepest DEX pool liquidity, pool age, and 24h buy/sell order flow |
+| `/onchain/networks/solana/pools/{pool}/ohlcv/day` | Token X-Ray | 7-day on-chain price sparklines |
+| `/coins/markets` (with `sparkline=true`) | `Higher or Lower`, `Chart Detective`, `Beat SOL` | Live 24h/7d prices & sparklines across SOL, RWAs, and ecosystem tokens |
+| `/coins/categories` | `Sector Sprint` | Real-time 24h crypto sector performance |
 
 ---
 
-## Local Setup
+## Solana On-Chain Architecture
 
-### Prerequisites
-- Node.js `20+` and `pnpm`
-- A **CoinGecko Analyst / Pro API key** (or public fallback for basic testing)
-- Optional: Solana RPC URL (e.g., free [Helius](https://dashboard.helius.dev) Mainnet & Devnet endpoints)
+- **Anchor Program (`tailquest_scores`):** Deployed live on Solana Devnet at [`9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V`](https://solscan.io/account/9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V?cluster=devnet).
+  - Deterministic PDA per wallet: `["player", authority_pubkey]`.
+  - Records `nickname`, `best_score`, `total_points`, `games_played`, `streak`, and `difficulty`.
+  - Read live by [`GET /api/leaderboard`](src/app/api/leaderboard/route.ts) to render green **On-Chain Verified** badges on the 3D Crown Podium.
+- **Jupiter Swaps ([`/api/swap`](src/app/api/swap/route.ts)):** Builds real Solana swap transactions with Base58 mint/pubkey validation and `slippageBps` capped at `<= 500`.
+- **Solana Actions / Blinks ([`/actions.json`](src/app/actions.json/route.ts) & [`/api/actions/play`](src/app/api/actions/play/route.ts)):** Playable Blink metadata for sharing directly on X / dial.to.
 
-### 1. Clone & Install
+---
+
+## Anti-Cheat, Security & Persistence
+
+- **Anti-Refresh Progress & Wall-Clock Timer Lock:** Mid-game progress and round deadlines are persisted per seed (`tq_run_<seed>`) so refreshing mid-round or after seeing answers cannot reset progress or countdowns.
+- **Strict Ranked Play & Anti-Spoofing:**
+  - Practice runs (`practice-*` seeds) are blocked server-side from posting to the Global Leaderboard.
+  - Off-chain `POST /api/leaderboard` never trusts client-supplied `verifiedOnChain` flags (true verified badges come exclusively from Devnet Anchor PDAs).
+  - Server-side `(name, seed)` deduplication prevents posting the same run twice (HTTP `409`).
+- **1v1 Duel Integrity:** Strict room state machine (`pending → accepted | declined`), host timer stays paused until the friend accepts, and `guestName` freezes on acceptance.
+- **Zero-Dependency Upstash Redis / Vercel KV Support:** Both `/api/duel` and `/api/leaderboard` persist automatically to Upstash Redis / Vercel KV when configured, with seamless in-memory fallback locally.
+
+---
+
+## Local Development
+
 ```bash
 git clone https://github.com/Vasakee/tailquest.git
 cd tailquest
 pnpm install
-```
-
-### 2. Configure Environment Variables
-```bash
 cp .env.example .env.local
-```
-
-Update `.env.local` (never commit `.env.local` to git):
-
-| Variable | Description |
-| :--- | :--- |
-| `COINGECKO_API_KEY` | Your CoinGecko Analyst / Pro API key (server-side only) |
-| `NEXT_PUBLIC_SOLANA_RPC_URL` | Solana Mainnet RPC URL (e.g., Helius Mainnet or `https://api.mainnet-beta.solana.com`) |
-| `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` | Solana Devnet RPC URL (for on-chain `PlayerProfile` PDAs) |
-| `NEXT_PUBLIC_TAILQUEST_PROGRAM_ID` | `9nrVKktWRYpJyPxJhRBg86CxthJ7Xim3RXzLxeEnJh3V` |
-| `NEXT_PUBLIC_APP_URL` | Public app URL (`http://localhost:3000` locally or your Vercel URL) |
-
-### 3. Run Locally
-```bash
+# Add COINGECKO_API_KEY and Helius Solana RPC URLs to .env.local
 pnpm dev
 ```
+
 Open [http://localhost:3000](http://localhost:3000).
-
-### 4. Production Build
-```bash
-pnpm build
-pnpm start
-```
-
-### 5. Build & Deploy the Anchor Rust Program (Optional)
-```bash
-cd anchor
-anchor build
-anchor deploy --provider.cluster devnet
-```
 
 ---
 
-## Attribution & License
-- Market and onchain data powered by **[CoinGecko API](https://www.coingecko.com/en/api)**.
-- Built from December 1, 2026 onwards for **Long Tail: A CoinGecko API Hackathon on Solana**.
+*Market & onchain data by CoinGecko API.*
