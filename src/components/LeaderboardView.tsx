@@ -50,26 +50,37 @@ export function LeaderboardView({
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {/* Header Card */}
-      <div className="tq-card p-5">
+      <div className="tq-card rounded-[2rem] bg-gradient-to-br from-[#FAF8F2] via-white to-[#EEF7F1] p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Trophy className="size-5 text-[#2F8500]" />
-              <h1 className="text-lg font-black text-[#19412D]">
+          <div className="flex items-center gap-3.5">
+            <div className="size-14 shrink-0 overflow-hidden rounded-full border-3 border-[#4BCC00] bg-[#EEF7F1] shadow-sm sm:size-16">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/mascots/gecko-duel.jpg"
+                alt="Global Leaderboard gecko mascot"
+                className="size-full object-cover"
+              />
+            </div>
+            <div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#4BCC00]/15 px-2.5 py-0.5 text-[10px] font-black tracking-wide text-[#19412D] uppercase">
+                <Trophy className="size-3 text-[#2F8500]" />
+                Live Global Ranks
+              </span>
+              <h1 className="mt-1 text-xl font-black text-[#19412D]">
                 Global Leaderboard
               </h1>
+              <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
+                Ranked by total points &amp; Solana Devnet PDAs. Click{" "}
+                <strong className="text-[#19412D]">Challenge</strong> to duel
+                any player 1v1!
+              </p>
             </div>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Ranked by total points earned. Click{" "}
-              <strong className="text-[#19412D]">Challenge</strong> next to any
-              player to play a 1v1 Duel against their exact run!
-            </p>
           </div>
 
           <button
             type="button"
             onClick={() => loadLeaderboard(filter)}
-            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#D7E7DC] bg-[#F4FAF6] px-3 py-2 text-xs font-extrabold text-[#19412D] transition hover:bg-white"
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D7E7DC] bg-white px-3.5 py-2 text-xs font-extrabold text-[#19412D] transition hover:bg-[#F4FAF6]"
           >
             <RefreshCw className="size-3.5" />
             Refresh
@@ -77,17 +88,17 @@ export function LeaderboardView({
         </div>
 
         {/* Difficulty Filter Pills */}
-        <div className="mt-4 inline-flex flex-wrap items-center gap-1 rounded-2xl border-2 border-[#D7E7DC] bg-[#EEF7F1] p-1 text-xs font-extrabold">
+        <div className="mt-4 inline-flex flex-wrap items-center gap-1 rounded-full border-2 border-[#D7E7DC] bg-white p-1 text-xs font-extrabold">
           {(["all", "beginner", "intermediate", "advanced"] as const).map(
             (lvl) => (
               <button
                 key={lvl}
                 type="button"
                 onClick={() => setFilter(lvl)}
-                className={`rounded-xl px-3 py-1.5 capitalize transition ${
+                className={`rounded-full px-3.5 py-1.5 capitalize transition ${
                   filter === lvl
                     ? "bg-[#4BCC00] text-[#0E281A]"
-                    : "text-[#19412D]/75 hover:bg-white hover:text-[#19412D]"
+                    : "text-[#19412D]/75 hover:bg-[#F4FAF6] hover:text-[#19412D]"
                 }`}
               >
                 {lvl === "all" ? "All Levels" : lvl}
@@ -262,10 +273,18 @@ export function LeaderboardView({
           </div>
         ) : entries.length === 0 ? (
           <div className="py-10 text-center">
-            <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border-2 border-[#D7E7DC] bg-[#F4FAF6] text-[#2F8500]">
-              <Trophy className="size-7" />
+            <div className="relative mx-auto w-fit">
+              <Crown className="tq-float mx-auto mb-1 size-7 fill-[#FBBF24] text-[#D97706]" />
+              <div className="mx-auto size-24 overflow-hidden rounded-full border-4 border-[#FBBF24] bg-[#FEF3C7] shadow-md">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/mascots/gecko-trophy.jpg"
+                  alt="Claim #1 trophy gecko"
+                  className="size-full object-cover"
+                />
+              </div>
             </div>
-            <h3 className="mt-3 text-base font-black text-[#19412D]">
+            <h3 className="mt-4 text-lg font-black text-[#19412D]">
               Be the first player on the live leaderboard!
             </h3>
             <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-600">
@@ -276,7 +295,7 @@ export function LeaderboardView({
             <button
               type="button"
               onClick={onStartPlay}
-              className="tq-btn-green mt-4 inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-extrabold"
+              className="tq-btn-green mt-5 inline-flex items-center gap-2 rounded-full px-6 py-3 text-xs font-black"
             >
               <Gamepad2 className="size-4" />
               Play Now &amp; Claim #1
