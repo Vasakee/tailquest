@@ -230,3 +230,58 @@ export async function getFeaturedMarkets(ids: string[]) {
 export async function getCategories() {
   return cgFetch<CGCategory[]>("/coins/categories?order=market_cap_desc", 300);
 }
+
+export interface CGWalletBalanceItem {
+  network: string;
+  address: string;
+  token_type: "native" | "spl" | string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  coingecko_coin_id: string | null;
+  balance: string;
+  price_usd: string | null;
+  value_usd: string | null;
+  h24_price_change_percentage: string | null;
+  total_reserve_in_usd: string | null;
+}
+
+export interface CGWalletBalancesResponse {
+  data?: {
+    id: string;
+    attributes?: {
+      wallet_address: string;
+      total_value_usd: string;
+      total_holdings: number;
+      balances: CGWalletBalanceItem[];
+    };
+  };
+}
+
+export interface CGWalletPnlResponse {
+  data?: {
+    id: string;
+    attributes?: {
+      wallet_address: string;
+      total_realized_pnl_usd: number;
+      total_unrealized_pnl_usd: number;
+      total_tokens: number;
+    };
+  };
+}
+
+/** CoinGecko's new Solana Wallet Data API — balances + pool liquidity in 1 call */
+export async function getSolanaWalletBalances(address: string) {
+  return cgFetch<CGWalletBalancesResponse>(
+    `/onchain/wallets/${encodeURIComponent(address)}/balances?networks=solana`,
+    30
+  );
+}
+
+/** CoinGecko's new Solana Wallet Data API — realized & unrealized PnL */
+export async function getSolanaWalletPnl(address: string) {
+  return cgFetch<CGWalletPnlResponse>(
+    `/onchain/wallets/${encodeURIComponent(address)}/pnl?networks=solana`,
+    60
+  );
+}

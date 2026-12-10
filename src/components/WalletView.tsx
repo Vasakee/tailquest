@@ -216,15 +216,66 @@ export function WalletView({ onInspectToken, onNotify }: WalletViewProps) {
               </div>
 
               <div className="text-left sm:text-right">
-                <p className="text-xs text-slate-400">Tracked Value</p>
+                <p className="text-xs text-slate-400">
+                  Tracked Value
+                  {report.totalHoldings ? ` (${report.totalHoldings} tokens)` : ""}
+                </p>
                 <p className="text-2xl font-bold text-slate-900">
                   $
                   {report.totalValueUsd.toLocaleString("en-US", {
                     maximumFractionDigits: 2,
                   })}
                 </p>
+                {report.dataSource === "coingecko-wallet-api" && (
+                  <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-[#2F8500]">
+                    CoinGecko Solana Wallet API
+                  </span>
+                )}
               </div>
             </div>
+
+            {/* Live CoinGecko Realized & Unrealized PnL */}
+            {(typeof report.realizedPnlUsd === "number" ||
+              typeof report.unrealizedPnlUsd === "number") && (
+              <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-[#D7E7DC] bg-[#F4FAF6] px-3.5 py-2">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase">
+                    Realized PnL (CoinGecko)
+                  </p>
+                  <p
+                    className={`mt-0.5 text-sm font-black ${
+                      (report.realizedPnlUsd ?? 0) >= 0
+                        ? "text-[#2F8500]"
+                        : "text-red-600"
+                    }`}
+                  >
+                    {(report.realizedPnlUsd ?? 0) >= 0 ? "+" : "-"}$
+                    {Math.abs(report.realizedPnlUsd ?? 0).toLocaleString(
+                      "en-US",
+                      { maximumFractionDigits: 2 }
+                    )}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#D7E7DC] bg-[#F4FAF6] px-3.5 py-2">
+                  <p className="text-[10px] font-bold text-slate-500 uppercase">
+                    Unrealized PnL (CoinGecko)
+                  </p>
+                  <p
+                    className={`mt-0.5 text-sm font-black ${
+                      (report.unrealizedPnlUsd ?? 0) >= 0
+                        ? "text-[#2F8500]"
+                        : "text-red-600"
+                    }`}
+                  >
+                    {(report.unrealizedPnlUsd ?? 0) >= 0 ? "+" : "-"}$
+                    {Math.abs(report.unrealizedPnlUsd ?? 0).toLocaleString(
+                      "en-US",
+                      { maximumFractionDigits: 2 }
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Safety Breakdown Bar */}
             <div className="mt-5">

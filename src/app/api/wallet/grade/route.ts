@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Connection, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
-import { getSolanaTokenPrices } from "@/lib/coingecko";
+import {
+  getSolanaTokenPrices,
+  getSolanaWalletBalances,
+  getSolanaWalletPnl,
+} from "@/lib/coingecko";
 import { analyzeSolanaToken, type TrafficLight } from "@/lib/safety-engine";
 
 const TOKEN_PROGRAM_ID = new PublicKey(
@@ -26,6 +30,10 @@ export interface WalletGradeReport {
   address: string;
   isDemo: boolean;
   totalValueUsd: number;
+  realizedPnlUsd?: number | null;
+  unrealizedPnlUsd?: number | null;
+  totalHoldings?: number;
+  dataSource?: "coingecko-wallet-api" | "solana-rpc";
   grade: "A+" | "A" | "B+" | "B" | "C" | "D";
   score: number;
   headline: string;
@@ -151,6 +159,139 @@ export async function GET(req: NextRequest) {
           { error: "Invalid Solana wallet address." },
           { status: 400 }
         );
+      }
+
+      // PRIMARY: CoinGecko's new Solana Wallet Data API (balances + pool liquidity + PnL!)
+      try {
+        const [cgBalRes, cgPnlRes] = await Promise.all([
+          getSolanaWalletBalances(address),
+          getSolanaWalletPnl(address).catch(() => null),
+        ]);
+        const attrs = cgBalRes.data?.data?.attributes;
+        const pnlAttrs = cgPnlRes?.data?.data?.attributes;
+
+        if (attrs && Array.isArray(attrs.balances)) {
+          const cgHoldings: GradedHolding[] = attrs.balances
+            .map((b) => {
+              const isNative =
+                b.token_type === "native" ||
+                b.address === "11111111111111111111111111111111";
+              const mint = isNative ? SOL_MINT : b.address;
+              const balance = Number(b.balance ?? 0);
+              const priceUsd = Number(b.price_usd ?? 0);
+              const valueUsd = Number(b.value_usd ?? balance * priceUsd);
+              const change24h = b.h24_price_change_percentage
+                ? Number(b.h24_price_change_percentage)
+                : null;
+              const reserveUsd = Number(b.total_reserve_in_usd ?? 0);
+              const isMajor = isNative || MAJOR_MINTS.has(mint);
+
+              let verdict: TrafficLight = "safe";
+              let verdictSummary = "Deep on-chain Solana liquidity.";
+              if (!isMajor) {
+                if (reserveUsd >= 500_000) {
+                  verdict = "safe";
+                  verdictSummary = `Strong liquidity ($${(reserveUsd / 1_000_000).toFixed(2)}M pool reserve).`;
+                } else if (reserveUsd >= 50_000) {
+                  verdict = "caution";
+                  verdictSummary = `Moderate liquidity ($${Math.round(reserveUsd / 1_000)}K pool reserve).`;
+                } else {
+                  verdict = "risk";
+                  verdictSummary =
+                    reserveUsd > 0
+                      ? `Thin liquidity ($${Math.round(reserveUsd).toLocaleString()} reserve) — high slippage risk.`
+                      : "Unverified or illiquid long-tail pool.";
+                }
+              }
+
+              return {
+                mint,
+                symbol: (b.symbol || "TOKEN").toUpperCase(),
+                name: b.name || b.symbol || "Solana Token",
+                imageUrl: null,
+                balance,
+                priceUsd: Number.isFinite(priceUsd) ? priceUsd : 0,
+                valueUsd: Number.isFinite(valueUsd) ? valueUsd : 0,
+                change24h:
+                  change24h !== null && Number.isFinite(change24h)
+                    ? change24h
+                    : null,
+                verdict,
+                verdictSummary,
+                category: isMajor ? ("major" as const) : ("long-tail" as const),
+              } satisfies GradedHolding;
+            })
+            .filter((h) => h.balance > 0)
+            .sort((a, b) => b.valueUsd - a.valueUsd)
+            .slice(0, 12);
+
+          const totalValueUsd =
+            Number(attrs.total_value_usd ?? 0) ||
+            cgHoldings.reduce((s, h) => s + h.valueUsd, 0);
+          const realizedPnlUsd =
+            typeof pnlAttrs?.total_realized_pnl_usd === "number"
+              ? pnlAttrs.total_realized_pnl_usd
+              : null;
+          const unrealizedPnlUsd =
+            typeof pnlAttrs?.total_unrealized_pnl_usd === "number"
+              ? pnlAttrs.total_unrealized_pnl_usd
+              : null;
+
+          if (totalValueUsd < 0.5) {
+            return NextResponse.json({
+              address,
+              isDemo: false,
+              totalValueUsd,
+              realizedPnlUsd,
+              unrealizedPnlUsd,
+              totalHoldings: attrs.total_holdings ?? cgHoldings.length,
+              dataSource: "coingecko-wallet-api",
+              grade: "A",
+              score: 88,
+              headline: "Fresh wallet — zero risky tokens!",
+              summary:
+                "This wallet has less than $0.50 on Solana mainnet and zero risky holdings. Powered by CoinGecko Solana Wallet Data API.",
+              safePct: 100,
+              cautionPct: 0,
+              riskPct: 0,
+              holdings: cgHoldings,
+              checkedAt: new Date().toISOString(),
+            } satisfies WalletGradeReport);
+          }
+
+          const safeVal = cgHoldings
+            .filter((h) => h.verdict === "safe")
+            .reduce((s, h) => s + h.valueUsd, 0);
+          const cautionVal = cgHoldings
+            .filter((h) => h.verdict === "caution")
+            .reduce((s, h) => s + h.valueUsd, 0);
+          const riskVal = cgHoldings
+            .filter((h) => h.verdict === "risk")
+            .reduce((s, h) => s + h.valueUsd, 0);
+          const denom = safeVal + cautionVal + riskVal || 1;
+          const safePct = Math.round((safeVal / denom) * 100);
+          const cautionPct = Math.round((cautionVal / denom) * 100);
+          const riskPct = Math.max(0, 100 - safePct - cautionPct);
+          const graded = computeGrade(safePct, cautionPct, riskPct, cgHoldings.length);
+
+          return NextResponse.json({
+            address,
+            isDemo: false,
+            totalValueUsd,
+            realizedPnlUsd,
+            unrealizedPnlUsd,
+            totalHoldings: attrs.total_holdings ?? cgHoldings.length,
+            dataSource: "coingecko-wallet-api",
+            ...graded,
+            safePct,
+            cautionPct,
+            riskPct,
+            holdings: cgHoldings,
+            checkedAt: new Date().toISOString(),
+          } satisfies WalletGradeReport);
+        }
+      } catch {
+        // Fall through to Solana RPC fallback below
       }
 
       const rpcUrl =
